@@ -20,3 +20,7 @@ Quarkus 4.0.2 is out. It is a major upgrade, so it was left out of the December 
 ## Findings
 
 Quarkus 4.0.2.1 ships Hibernate ORM 8.0.0.CR2 and Jakarta Persistence 4.0.0-M8. Both are pre-release versions.
+
+Production runs PostgreSQL 17.6, so the PostgreSQL 16 minimum is met.
+
+The first native build failed: the Anthropic extension 2.0.0 initializes `AnthropicRestApi$ObjectMapperHolder` at build time. A build argument now moves that to run time.
