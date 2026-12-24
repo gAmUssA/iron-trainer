@@ -72,6 +72,11 @@ ANTHROPIC_MODEL=the-model-id-that-host-expects
   `<ANTHROPIC_BASE_URL>/v1/messages`.
 - `ANTHROPIC_API_KEY` is still required. It is sent to that host in the `x-api-key` header,
   so use the key that host issued, not your Anthropic key.
+- If the host needs a session header, name it in `ANTHROPIC_SESSION_HEADER`. The app sends a
+  new random value with each request. OpenCode Go, for example, needs
+  `ANTHROPIC_SESSION_HEADER=x-opencode-session` and
+  `ANTHROPIC_BASE_URL=https://opencode.ai/inference/go/anthropic`. Check that the host's terms
+  allow this use.
 - Leave out a variable you don't need. Do not set it to an empty value.
 - If the host can't be reached or returns an error, the app falls back to the deterministic
   planner and logs `LLM unavailable` with the reason.

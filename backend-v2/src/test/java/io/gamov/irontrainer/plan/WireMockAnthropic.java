@@ -15,6 +15,7 @@ public class WireMockAnthropic implements QuarkusTestResourceLifecycleManager {
 
     static final String KEY = "alt-host-key";
     static final String MODEL = "alt-model";
+    static final String SESSION_HEADER = "x-alt-session";
 
     static WireMockServer wm;
 
@@ -33,6 +34,7 @@ public class WireMockAnthropic implements QuarkusTestResourceLifecycleManager {
         return Map.of(
                 "ANTHROPIC_BASE_URL", wm.baseUrl(),
                 "ANTHROPIC_MODEL", MODEL,
+                "ANTHROPIC_SESSION_HEADER", SESSION_HEADER,
                 "quarkus.langchain4j.anthropic.api-key", KEY);
     }
 

@@ -100,7 +100,8 @@ than inferring "already applied" from silence.
    STRAVA_CLIENT_ID=…    STRAVA_CLIENT_SECRET=…
    STRAVA_REDIRECT_URI=https://<app>.up.railway.app/api/strava/callback
    ANTHROPIC_API_KEY=…
-   # Optional: ANTHROPIC_BASE_URL (host root, no /v1) and ANTHROPIC_MODEL, see self-host.md
+   # Optional: ANTHROPIC_BASE_URL (host root, no /v1), ANTHROPIC_MODEL and
+   # ANTHROPIC_SESSION_HEADER, see self-host.md
    ALLOWED_STRAVA_IDS=<comma-separated Strava athlete ids>   # login allowlist
    CORS_ORIGINS=https://<app>.up.railway.app
    ```
