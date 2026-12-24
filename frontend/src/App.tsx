@@ -48,6 +48,13 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "settings", label: "Settings" },
 ];
 
+/** The tab lives in the URL hash, so reload and Back keep your place. */
+function tabFromHash(): Tab {
+  const id = window.location.hash.slice(1);
+  return TABS.find((t) => t.id === id)?.id ?? "dashboard";
+}
+const setTab = (tab: Tab) => { window.location.hash = tab; };
+
 function daysUntil(dateStr: string): number {
   const race = new Date(dateStr + "T00:00:00");
   return Math.ceil((race.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
@@ -61,7 +68,12 @@ function fmtRaceDate(dateStr: string): string {
 export default function App() {
   const { theme, toggle } = useTheme();
   const { unit, toggle: toggleUnit } = useUnits();
-  const [tab, setTab] = useState<Tab>("dashboard");
+  const [tab, setTabState] = useState<Tab>(tabFromHash);
+  useEffect(() => {
+    const sync = () => setTabState(tabFromHash());
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, []);
   const [status, setStatus] = useState<AppStatus | null>(null);
   const [athlete, setAthlete] = useState<AthleteResponse | null>(null);
   const [pmc, setPmc] = useState<PmcDay[]>([]);
@@ -84,7 +96,7 @@ export default function App() {
     const err = q.get("strava_error");
     if (err) setStravaNotice(stravaErrorMessage(err));
     if (err || q.get("connected")) {
-      window.history.replaceState({}, "", window.location.pathname);
+      window.history.replaceState({}, "", window.location.pathname + window.location.hash);
     }
     // WHOOP's callback lands on the dashboard, where its outcome is invisible.
     // Open the tab that owns the connection so the result is where the user
@@ -195,9 +207,9 @@ export default function App() {
   const hoursBanner = hoursMismatch ? (
     <div className="card stale-banner" role="status">
       <span>
-        ⚠️ Your plan was built for <b>{planBaseHours} h/week</b>, but your target is now{" "}
-        <b>{targetHours} h/week</b>. Regenerate the plan (Training Plan tab) to apply it — note
-        this replaces the current plan and its completion history.
+        Your plan was built for <b>{planBaseHours} h/week</b>, but your target is now{" "}
+        <b>{targetHours} h/week</b>. Regenerate the plan (Training Plan tab) to apply it. That
+        replaces the current plan and its completion history.
       </span>
     </div>
   ) : null;
@@ -216,14 +228,14 @@ export default function App() {
             <span className="b2" />
             <span className="b3" />
           </div>
-          <div className="brand-name">Iron Trainer</div>
+          <h1 className="brand-name">Iron Trainer</h1>
         </div>
         <div className="topbar-right">
           <button
             className="btn tiny"
             onClick={toggleUnit}
             title={`Distance units: ${unit} (tap to switch)`}
-            aria-label="Toggle distance units"
+            aria-label={`Distance units: ${unit}. Switch`}
           >
             {unit}
           </button>
@@ -231,12 +243,11 @@ export default function App() {
             className="btn tiny"
             onClick={toggle}
             title={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-            aria-label="Toggle theme"
           >
-            {theme === "dark" ? "☀" : "☾"}
+            {theme === "dark" ? "Light" : "Dark"}
           </button>
           <button className="btn tiny" onClick={launchTour} title="Guided tour of the app">
-            ? Tour
+            Tour
           </button>
           {status?.auth_required && status.authenticated && (
             <button className="btn tiny" onClick={logout} title="Sign out">
@@ -256,21 +267,30 @@ export default function App() {
         </div>
       </header>
 
-      <nav className="tabs" id="tour-nav">
+      <nav className="tabs" id="tour-nav" aria-label="Main">
         {TABS.map((t) => (
-          <button
+          <a
             key={t.id}
+            href={`#${t.id}`}
             className={`tab${tab === t.id ? " active" : ""}`}
-            onClick={() => setTab(t.id)}
+            aria-current={tab === t.id ? "page" : undefined}
           >
             {t.label}
             <span className="tab-underline" />
-          </button>
+          </a>
         ))}
       </nav>
 
       <main className="content">
-        {error && <div className="card error">Could not reach API: {error}</div>}
+        {error && (
+          <div className="card error" role="alert">
+            Could not load your data: {error}{" "}
+            <button className="btn tiny" onClick={reload}>Try again</button>
+          </div>
+        )}
+        {!athlete && !error && ["dashboard", "plan", "trends", "settings"].includes(tab) && (
+          <div className="card" role="status">Loading your training data…</div>
+        )}
         {stravaNotice && (
           <div className="card error" role="alert">
             {stravaNotice}
@@ -293,16 +313,16 @@ export default function App() {
                 <span className={`status-dot${athlete.connected ? " ok" : ""}`} />
                 {athlete.connected ? (
                   <span>
-                    Strava connected{athlete.profile.name ? ` · ${athlete.profile.name}` : ""} —{" "}
+                    Strava connected{athlete.profile.name ? ` · ${athlete.profile.name}` : ""}.{" "}
                     <button type="button" className="linklike" onClick={() => setTab("settings")}>
-                      manage &amp; sync in Settings →
+                      Manage and sync in Settings
                     </button>
                   </span>
                 ) : (
                   <span>
-                    Strava not connected —{" "}
+                    Strava not connected.{" "}
                     <button type="button" className="linklike" onClick={() => setTab("settings")}>
-                      set up in Settings →
+                      Set it up in Settings
                     </button>
                   </span>
                 )}

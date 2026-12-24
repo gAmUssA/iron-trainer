@@ -22,7 +22,7 @@ export function RecoveryCard({ days }: { days: RecoveryDay[] }) {
         ? `deep ${latest.deep_h?.toFixed(1) ?? "–"}h · REM ${latest.rem_h?.toFixed(1) ?? "–"}h`
         : null,
       goodWhenUp: true,
-      color: "#38bdf8",
+      color: "var(--swim)",
     },
     {
       label: "HRV",
@@ -32,7 +32,7 @@ export function RecoveryCard({ days }: { days: RecoveryDay[] }) {
       fmt: (v: number) => v.toFixed(0),
       sub: null,
       goodWhenUp: true,
-      color: "#4ade80",
+      color: "var(--ok)",
     },
     {
       label: "Resting HR",
@@ -42,7 +42,7 @@ export function RecoveryCard({ days }: { days: RecoveryDay[] }) {
       fmt: (v: number) => v.toFixed(0),
       sub: null,
       goodWhenUp: false,
-      color: "#ffb454",
+      color: "var(--bike)",
     },
   ];
 
@@ -50,9 +50,9 @@ export function RecoveryCard({ days }: { days: RecoveryDay[] }) {
     <div className="card">
       <div className="chart-head">
         <div>
-          <div className="card-title">Recovery</div>
+          <h2 className="card-title">Recovery</h2>
           <div className="card-sub">
-            From your phone via Health Auto Export — feeds the readiness call
+            From your phone (Health Auto Export). Feeds the readiness call.
           </div>
         </div>
         <div className="card-sub">last push {latest.date}</div>

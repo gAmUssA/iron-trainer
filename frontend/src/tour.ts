@@ -28,7 +28,7 @@ const ALL_STEPS: WalkthroughStep[] = [
   {
     element: "#tour-setup",
     title: "Connect & sync",
-    text: "Your Strava connection status. Connect Strava, pull your history and pair the iOS app over in the Settings tab. Activities recorded by two devices are de-duplicated there (bike → Garmin Edge, swim/run → Apple Watch).",
+    text: "Your Strava connection status. Connect Strava, pull your history and pair the iOS app over in the Settings tab. Activities recorded by two devices are de-duplicated there (Garmin Edge for rides, Apple Watch for swims and runs).",
     position: "bottom",
   },
   {

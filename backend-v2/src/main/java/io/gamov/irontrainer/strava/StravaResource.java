@@ -267,7 +267,7 @@ public class StravaResource {
                 // returning the older job would silently discard this archive.
                 deleteQuietly(tmp);
                 throw new ClientErrorException(
-                        "An import is already running — wait for it to finish, then retry.", 409);
+                        "An import is already running. Wait for it to finish, then retry.", 409);
             }
             return env(job);
         }

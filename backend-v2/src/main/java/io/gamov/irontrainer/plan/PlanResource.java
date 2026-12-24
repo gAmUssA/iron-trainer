@@ -363,21 +363,21 @@ public class PlanResource {
         } catch (WebApplicationException e) {
             out.put("synced", null);
             if (e.getResponse() != null && e.getResponse().getStatus() == 409) {
-                story.add("Strava not connected — using local data.");
+                story.add("Strava not connected, using local data.");
             } else {
                 LOG.warnf(e, "Check-in sync failed");
-                story.add("Strava sync failed — continuing with local data.");
+                story.add("Strava sync failed, continuing with local data.");
             }
         } catch (RuntimeException e) {
             LOG.warnf(e, "Check-in sync failed");
             out.put("synced", null);
-            story.add("Strava sync failed — continuing with local data.");
+            story.add("Strava sync failed, continuing with local data.");
         }
 
         Plan plan = QuarkusTransaction.requiringNew().call(() -> Plan.activeFor(aid));
         if (plan == null) {
             out.put("status", "no_plan");
-            story.add("No active plan — generate one on the Training Plan tab first.");
+            story.add("No active plan. Generate one on the Training Plan tab first.");
             out.put("story", story);
             return out;
         }
@@ -429,7 +429,7 @@ public class PlanResource {
             double delta = afterH - beforeH;
             if (Math.abs(delta) >= 0.2) {
                 String verb = delta > 0 ? "stepped up" : "eased";
-                story.add("Week of " + nextMonday + ": replanned — " + verb + " from "
+                story.add("Week of " + nextMonday + ": replanned, " + verb + " from "
                         + Py.f1(beforeH) + "h to " + Py.f1(afterH) + "h.");
             } else {
                 story.add("Week of " + nextMonday + ": replanned at " + Py.f1(afterH) + "h (volume unchanged).");

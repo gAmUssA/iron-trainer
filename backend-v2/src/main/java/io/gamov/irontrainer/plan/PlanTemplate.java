@@ -121,7 +121,7 @@ public final class PlanTemplate {
 
     private static String focus(String phase, boolean recovery) {
         if (recovery) {
-            return "Recovery week — reduced volume, keep frequency, easy intensity.";
+            return "Recovery week: reduced volume, keep frequency, easy intensity.";
         }
         return switch (phase) {
             case "base" -> "Aerobic base: long easy sessions, swim technique, build durability.";
@@ -229,12 +229,12 @@ public final class PlanTemplate {
         int[] hr = HrZones.hrRangeForIntensity(intensity, intFromProfile(profile, "threshold_hr"),
                 intFromProfile(profile, "max_hr"));
         if (zone != null && hr != null) {
-            return String.format("%s — %s (%s · HR %d–%d bpm).", title, intensity, zone, hr[0], hr[1]);
+            return String.format("%s: %s (%s · HR %d–%d bpm).", title, intensity, zone, hr[0], hr[1]);
         }
         if (zone != null) {
-            return String.format("%s — %s (%s).", title, intensity, zone);
+            return String.format("%s: %s (%s).", title, intensity, zone);
         }
-        return String.format("%s — %s.", title, intensity);
+        return String.format("%s: %s.", title, intensity);
     }
 
     private static double ifFor(String intensity) {

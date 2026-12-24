@@ -209,7 +209,7 @@ public class FitnessTestsResource {
         if (FitnessTests.get(slug) == null) throw new NotFoundException("Unknown test protocol");
         Plan plan = Plan.activeFor(aid);
         if (plan == null) {
-            throw new BadRequestException("No active plan — generate a plan before scheduling a test.");
+            throw new BadRequestException("No active plan. Generate a plan before scheduling a test.");
         }
         Map<String, Object> workout = FitnessTests.toWorkout(slug);
         workout.put("date", body.date);

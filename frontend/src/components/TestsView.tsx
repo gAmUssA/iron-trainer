@@ -18,7 +18,7 @@ import {
 } from "../units";
 import { MiniSpark } from "./Dashboards";
 
-const SPORT_COLOR: Record<string, string> = { Bike: "#ffb454", Run: "#4ade80", Swim: "#38bdf8" };
+const SPORT_COLOR: Record<string, string> = { Bike: "var(--bike)", Run: "var(--ok)", Swim: "var(--swim)" };
 
 /** A displayed value (in the chosen units) → the canonical value the API wants.
     `m` distances → meters; `s` durations → seconds (accepts h:mm:ss / m:ss). */
@@ -114,7 +114,7 @@ export function TestsView({ profile, onChanged }: { profile: Profile | null; onC
   return (
     <>
       <div className="card">
-        <div className="card-title">Fitness tests</div>
+        <h2 className="card-title">Fitness tests</h2>
         <div className="card-sub">
           Perform a test to measure your thresholds, then apply them to set your zones.
           Re-test every 4–6 weeks. Add a test to your plan to schedule it (and sync it to Apple Watch).
@@ -130,7 +130,7 @@ export function TestsView({ profile, onChanged }: { profile: Profile | null; onC
                 <div className="rd-split" key={field}>
                   <div className="k">{METRIC_LABEL[label] ?? label}</div>
                   <div className="v" style={v == null ? { color: "var(--dim)" } : undefined}>
-                    {v == null ? "—" : fmtMetric(label, v, unit)}
+                    {v == null ? "–" : fmtMetric(label, v, unit)}
                   </div>
                 </div>
               );
@@ -140,8 +140,8 @@ export function TestsView({ profile, onChanged }: { profile: Profile | null; onC
       </div>
 
       {unapplied.length > 0 && (
-        <div className="card" style={{ marginTop: 16 }}>
-          <div className="card-title">Recorded — not applied yet</div>
+        <div className="card">
+          <h2 className="card-title">Recorded, not applied yet</h2>
           <div className="card-sub">
             These tests were computed but never written to your thresholds, so they aren’t
             driving your zones, TSS or workout targets.
@@ -173,14 +173,14 @@ export function TestsView({ profile, onChanged }: { profile: Profile | null; onC
 
       {Object.keys(metricSeries).length > 0 && (
         <div className="card">
-          <div className="card-title">History</div>
+          <h2 className="card-title">History</h2>
           <div className="trend-stack" style={{ marginTop: 12 }}>
             {Object.entries(metricSeries).map(([field, data]) => (
               <MiniSpark
                 key={field}
                 title={METRIC_LABEL[field] ?? field}
                 unit={fmtMetric(field, data[data.length - 1].v, unit)}
-                color="#ff5d3b"
+                color="var(--text-2)"
                 data={data}
                 invert={field.includes("pace") || field.includes("css")}
                 fmt={(v) => fmtMetric(field, v, unit)}
@@ -201,7 +201,7 @@ function ProtocolCard({ proto, onChanged }: { proto: TestProtocol; onChanged: ()
   const [msg, setMsg] = useState<string | null>(null);
   const [schedDate, setSchedDate] = useState("");
   const [candidates, setCandidates] = useState<TestPrefill[] | null>(null);
-  const color = SPORT_COLOR[proto.sport] ?? "#9aa0ac";
+  const color = SPORT_COLOR[proto.sport] ?? "var(--muted)";
 
   // Re-convert already-entered distance fields when the unit preference flips.
   const prevUnit = useRef(unit);
@@ -245,8 +245,8 @@ function ProtocolCard({ proto, onChanged }: { proto: TestProtocol; onChanged: ()
       // button just re-enabled and the thresholds never moved.
       setMsg(
         res.plan_weeks_refreshed
-          ? `Applied ✓ — zones, TSS and ${res.plan_weeks_refreshed} upcoming plan week(s) re-targeted`
-          : "Applied to your thresholds ✓"
+          ? `Applied: zones, TSS and ${res.plan_weeks_refreshed} upcoming plan week(s) re-targeted`
+          : "Applied to your thresholds"
       );
       setRecorded(null);
       onChanged();
@@ -273,7 +273,12 @@ function ProtocolCard({ proto, onChanged }: { proto: TestProtocol; onChanged: ()
   }
 
   async function prefill() {
-    setCandidates((await api.testPrefill(proto.slug)).candidates);
+    setMsg(null);
+    try {
+      setCandidates((await api.testPrefill(proto.slug)).candidates);
+    } catch (e) {
+      setMsg(`Couldn’t load your activities: ${e}`);
+    }
   }
 
   function applyCandidate(c: TestPrefill) {
@@ -284,15 +289,15 @@ function ProtocolCard({ proto, onChanged }: { proto: TestProtocol; onChanged: ()
   }
 
   return (
-    <div className="card" style={{ marginTop: 16 }}>
+    <div className="card">
       <div className="chart-head">
         <div>
-          <div className="card-title">
+          <h2 className="card-title">
             <span className="sport-badge" style={{ color, borderColor: color, border: `1px solid ${color}`, marginRight: 8 }}>
               {proto.sport.toUpperCase()}
             </span>
             {proto.name}
-          </div>
+          </h2>
           <div className="card-sub">{proto.description}</div>
         </div>
         <div>

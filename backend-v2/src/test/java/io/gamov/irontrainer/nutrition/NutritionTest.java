@@ -142,7 +142,7 @@ class NutritionTest {
         assertFalse((boolean) plan.get("llm_used"));
         assertEquals(List.of(), plan.get("adjustments"));   // deterministic plan trips no cap
         assertEquals("~320 g carbs across the race (bike 75 g/h, run 45 g/h), fluid ~776 mL/h."
-                + " Practice this in training — nothing new on race day.", plan.get("summary"));
+                + " Practice this in training: nothing new on race day.", plan.get("summary"));
         assertEquals(Map.of("name", "IRONMAN 70.3 New York", "date", "2026-09-26", "distance", "70.3"),
                 plan.get("race"));
 
@@ -156,7 +156,7 @@ class NutritionTest {
         assertEquals(188L, bike.get("carbs_g"));    // round(75 * 2.5) = round(187.5) HALF_EVEN → 188
         assertEquals(1940L, bike.get("fluid_ml"));  // round(776 * 2.5)
         assertEquals(1212L, bike.get("sodium_mg")); // round(485 * 2.5) = round(1212.5) → 1212
-        assertEquals("75 g/h — one 25 g gel every 20 min (glucose:fructose blend above 60 g/h)."
+        assertEquals("75 g/h: one 25 g gel every 20 min (glucose:fructose blend above 60 g/h)."
                 + " The bike is where most of the eating happens.", bike.get("notes"));
 
         Map<String, Object> run = items.get(6);
@@ -180,7 +180,7 @@ class NutritionTest {
         Map<String, Object> race = Map.of("name", "R", "date", "2026-09-26", "distance", "70.3");
         Map<String, Object> plan = Nutrition.computeRaceDayPlan(null, null, null, race, null);
 
-        assertEquals(List.of("Body weight not set — pre-race and recovery amounts omitted."),
+        assertEquals(List.of("Body weight not set, so pre-race and recovery amounts omitted."),
                 plan.get("adjustments"));
         List<Map<String, Object>> items = (List<Map<String, Object>>) plan.get("items");
         for (Map<String, Object> i : items) {

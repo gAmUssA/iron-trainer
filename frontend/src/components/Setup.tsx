@@ -46,7 +46,7 @@ function ConnectAppPairing() {
 
   return (
     <div style={{ marginTop: 16, borderTop: "1px solid var(--border)", paddingTop: 14 }}>
-      <div className="card-label">Connect iOS app</div>
+      <h2 className="card-label">Connect iOS app</h2>
       {!code || expired ? (
         <>
           <div className="hint" style={{ marginTop: 6 }}>
@@ -67,7 +67,7 @@ function ConnectAppPairing() {
           <div>
             <div className="mono" style={{ fontSize: 22, letterSpacing: "0.12em" }}>{code}</div>
             <div className="hint" style={{ marginTop: 4 }}>
-              In the app: Settings → Scan QR (or enter the code). Expires in {left}s.
+              In the app: Settings, Scan QR (or enter the code). Expires in {left}s.
             </div>
           </div>
         </div>
@@ -148,7 +148,7 @@ export function ConnectCard({
     setMsg(null);
     try {
       const r = await api.dedup(true);
-      const more = r.device_remaining ? ` · ${r.device_remaining} lookups left — click again` : "";
+      const more = r.device_remaining ? ` · ${r.device_remaining} lookups left, click again` : "";
       setMsg(`De-dup: ${r.duplicates} duplicates across ${r.clusters} events${more}`);
       onSynced();
     } catch (e) {
@@ -210,7 +210,7 @@ export function ConnectCard({
 
   return (
     <div className="card" id="tour-connect" style={{ display: "flex", flexDirection: "column" }}>
-      <div className="card-label">Setup</div>
+      <h2 className="card-label">Setup</h2>
       <div className="status-list">
         {rows.map((r, i) => (
           <div className={`status-row${r.on ? " on" : ""}`} key={i}>
@@ -234,7 +234,7 @@ export function ConnectCard({
             <button className="btn" disabled={busy} onClick={() => doSync(true)}>
               Full backfill
             </button>
-            <button className="btn" disabled={busy} onClick={doDedup} title="Bike → Garmin Edge, swim/run → Apple Watch">
+            <button className="btn" disabled={busy} onClick={doDedup} title="Keeps Garmin Edge for rides, Apple Watch for swims and runs">
               Re-run de-dup
             </button>
             {athlete.profile.strava_athlete_id && (
@@ -255,10 +255,10 @@ export function ConnectCard({
         <label className={`btn${busy ? " disabled" : ""}`} title="Bulk-load your full history from a Strava data export">
           Import Strava archive (.zip)
           <input type="file" accept=".zip,application/zip" disabled={busy} onChange={doImport}
-                 style={{ display: "none" }} />
+                 className="sr-only" />
         </label>
         <a className="strava-link" href="https://www.strava.com/athlete/delete_your_account"
-           target="_blank" rel="noopener noreferrer" title="Strava → Settings → Download your data">
+           target="_blank" rel="noopener noreferrer" title="Strava: Settings, Download your data">
           How to get your archive
         </a>
       </div>
@@ -272,7 +272,7 @@ export function ConnectCard({
       {(lastStravaCall || activeKinds.length > 0) && (
         <div className="hint">
           {activeKinds.length > 0
-            ? `⏳ Running in background: ${activeKinds.join(", ")} — safe to leave this page.`
+            ? `Running in background: ${activeKinds.join(", ")}. Safe to leave this page.`
             : `Strava last called ${lastStravaCall}.`}
         </div>
       )}
@@ -338,7 +338,7 @@ export function ProfileEditor({ profile, onSaved }: { profile: Profile; onSaved:
     };
     const bad = Object.values(body).some((v) => typeof v === "number" && !Number.isFinite(v));
     if (bad) {
-      setSaveError("Check the highlighted formats — numbers only, paces as m:ss.");
+      setSaveError("Check the formats: numbers only, paces as m:ss.");
       return;
     }
     setSaving(true);
@@ -349,7 +349,7 @@ export function ProfileEditor({ profile, onSaved }: { profile: Profile; onSaved:
       onSaved();
       setSavedNote(
         res.plan_weeks_refreshed
-          ? `Saved — upcoming workouts re-targeted (${res.plan_weeks_refreshed} weeks)`
+          ? `Saved: upcoming workouts re-targeted (${res.plan_weeks_refreshed} weeks)`
           : null
       );
       setSaved(true);
@@ -363,9 +363,9 @@ export function ProfileEditor({ profile, onSaved }: { profile: Profile; onSaved:
 
   return (
     <div className="card" id="tour-thresholds" style={{ maxWidth: 760 }}>
-      <div className="card-title">Thresholds</div>
+      <h2 className="card-title">Thresholds</h2>
       <div className="card-sub">
-        Seeded from your last ~12 weeks of Strava. Edit to refine — these drive TSS, training zones and
+        Seeded from your last ~12 weeks of Strava. Edit to refine. These drive TSS, training zones and
         the race projection.
       </div>
       <div className="thr-grid">
@@ -382,15 +382,15 @@ export function ProfileEditor({ profile, onSaved }: { profile: Profile; onSaved:
         </button>
         {saved && (
           <span className="saved-note">
-            <span className="dot" />{savedNote ?? "Saved — zones & projection recomputed"}
+            <span className="dot" />{savedNote ?? "Saved: zones and projection recomputed"}
           </span>
         )}
-        {saveError && <span className="hint">{saveError}</span>}
+        {saveError && <span className="error-text" role="alert">{saveError}</span>}
       </div>
 
-      <div className="card-title" style={{ marginTop: 26 }}>Nutrition</div>
+      <h2 className="card-title" style={{ marginTop: 26 }}>Nutrition</h2>
       <div className="card-sub">
-        Body weight is the only required input — it drives hydration, sodium and daily-carb targets.
+        Body weight is the only required input. It drives hydration, sodium and daily-carb targets.
         Everything else has sensible defaults.
         {weight ? ` (~${(parseFloat(weight) * 2.2046).toFixed(0)} lb)` : ""}
       </div>
@@ -428,10 +428,10 @@ export function ZonesCard({ thresholdHr, maxHr }: { thresholdHr: number | null; 
   if (!zones.zones.length) {
     return (
       <div className="card" style={{ maxWidth: 760 }}>
-        <div className="card-title">Heart-Rate Zones</div>
+        <h2 className="card-title">Heart-Rate Zones</h2>
         <div className="card-sub">
           Set your Threshold HR (or Max HR) above and the five training zones are computed
-          automatically — the planner prescribes workouts in these zones.
+          automatically. The planner prescribes workouts in these zones.
         </div>
       </div>
     );
@@ -439,11 +439,11 @@ export function ZonesCard({ thresholdHr, maxHr }: { thresholdHr: number | null; 
   const zoneColors = ["#4ade80", "#38bdf8", "#ffb454", "#fb923c", "#f87171"];
   return (
     <div className="card" style={{ maxWidth: 760 }}>
-      <div className="card-title">Heart-Rate Zones</div>
+      <h2 className="card-title">Heart-Rate Zones</h2>
       <div className="card-sub">
         {zones.basis === "lthr"
           ? `From your threshold HR of ${zones.threshold_hr} bpm (Coggan LTHR model).`
-          : `Estimated from your max HR of ${zones.max_hr} bpm — set a threshold HR (LTHR test) for sharper zones.`}
+          : `Estimated from your max HR of ${zones.max_hr} bpm. Set a threshold HR (LTHR test) for sharper zones.`}
         {" "}The plan's Z1–Z5 labels refer to these ranges.
       </div>
       <div className="zone-table">
@@ -502,10 +502,10 @@ export function HealthIngestCard() {
 
   return (
     <div className="card">
-      <div className="card-title">Health data (Apple Health)</div>
+      <h2 className="card-title">Health data (Apple Health)</h2>
       <div className="card-sub" style={{ marginBottom: 10 }}>
         Sleep, HRV and resting heart rate feed your readiness call. Push them from your
-        phone with the Health Auto Export app (Premium) — no third-party APIs involved.
+        phone with the Health Auto Export app (Premium). No third-party APIs are involved.
       </div>
       {!token ? (
         <button className="btn primary" type="button" disabled={busy} onClick={mint}>
@@ -513,7 +513,7 @@ export function HealthIngestCard() {
         </button>
       ) : (
         <ol className="ingest-steps">
-          <li>In Health Auto Export: Automations → New → <b>REST API</b></li>
+          <li>In Health Auto Export: Automations, New, <b>REST API</b></li>
           <li>URL: <code>{url}</code></li>
           <li>Add a header named <code>Authorization</code> with value{" "}
             <code>Bearer {token}</code>
@@ -527,7 +527,7 @@ export function HealthIngestCard() {
         </ol>
       )}
       {token && (
-        <div className="hint">Shown once — we store only a hash. Re-mint any time; revoke
+        <div className="hint">Shown once: we store only a hash. Re-mint any time; revoke
           all tokens from the disconnect flow.</div>
       )}
       {error && <div className="hint">Failed: {error}</div>}

@@ -35,10 +35,10 @@ export function AppleLinkCard() {
 
   return (
     <div className="card" style={{ display: "flex", flexDirection: "column" }}>
-      <div className="card-label">Apple account</div>
+      <h2 className="card-label">Apple account</h2>
       <p className="muted small" style={{ margin: "6px 0 14px", lineHeight: 1.5 }}>
-        Link Apple to this account to sign in with Apple later — on another device or
-        on the web — without Strava.
+        Link Apple to this account to sign in with Apple later, on another device or
+        on the web, without Strava.
       </p>
       {linked ? (
         <div className="card ok" role="status" style={{ textAlign: "left" }}>

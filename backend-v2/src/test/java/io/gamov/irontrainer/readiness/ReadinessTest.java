@@ -86,7 +86,7 @@ class ReadinessTest {
     @Test
     void storyLineFormatsCall() {
         Map<String, Object> out = Readiness.compute(flat(400, 0.0, 42), List.of(), TODAY);
-        assertTrue(Readiness.storyLine(out).startsWith("Today's call: GO HARD — "));
+        assertTrue(Readiness.storyLine(out).startsWith("Today's call: GO HARD. "));
     }
 
     /** 10 baseline days (sleep/hrv/rhr) ending the day before `latest`, plus a

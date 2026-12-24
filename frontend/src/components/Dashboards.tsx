@@ -14,7 +14,7 @@ import {
 import type { PmcDay, Readiness, Trends, WeekVolume } from "../api";
 import { pace100 } from "../api";
 import { useUnits, paceInUnit } from "../units";
-import { COLORS, useChart } from "../chartTheme";
+import { COLORS, chart } from "../chartTheme";
 import { RangePicker } from "./RangePicker";
 
 // ── Performance Management Chart ──────────────────────────────────────────────
@@ -23,7 +23,6 @@ export function PmcChart({
 }: {
   days: PmcDay[]; range?: number; onRange?: (days: number) => void;
 }) {
-  const ch = useChart();
   const picker = range !== undefined && onRange ? <RangePicker value={range} onChange={onRange} /> : null;
   if (!days.length) {
     // History exists outside the window (the caller only renders this card
@@ -32,7 +31,7 @@ export function PmcChart({
       <div className="card" id="tour-pmc">
         <div className="chart-head">
           <div>
-            <div className="card-title">Fitness &amp; Form</div>
+            <h2 className="card-title">Fitness &amp; Form</h2>
             <div className="card-sub">No training in this window</div>
           </div>
           {picker}
@@ -46,8 +45,8 @@ export function PmcChart({
     <div className="card" id="tour-pmc">
       <div className="chart-head">
         <div>
-          <div className="card-title">Fitness &amp; Form</div>
-          <div className="card-sub">Performance Management Chart — CTL is fitness, ATL is fatigue, TSB is form</div>
+          <h2 className="card-title">Fitness &amp; Form</h2>
+          <div className="card-sub">Fitness is CTL, fatigue is ATL, form is TSB</div>
         </div>
         {picker}
         <div className="kpi-legend">
@@ -57,19 +56,19 @@ export function PmcChart({
         </div>
       </div>
       <ResponsiveContainer width="100%" height={280}>
-        <ComposedChart data={days} margin={{ top: 14, right: 8, left: -18, bottom: 0 }}>
+        <ComposedChart data={days} margin={{ top: 14, right: 16, left: 0, bottom: 0 }}>
           <defs>
             <linearGradient id="ctlFill" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor={COLORS.ctl} stopOpacity={0.16} />
               <stop offset="100%" stopColor={COLORS.ctl} stopOpacity={0} />
             </linearGradient>
           </defs>
-          <CartesianGrid stroke={ch.grid} />
-          <XAxis dataKey="date" tick={ch.tick} minTickGap={48} stroke={ch.grid} />
-          <YAxis yAxisId="load" tick={ch.tick} stroke={ch.grid} />
-          <YAxis yAxisId="form" orientation="right" tick={ch.tick} stroke={ch.grid} />
-          <Tooltip contentStyle={ch.tooltip} />
-          <ReferenceLine yAxisId="form" y={0} stroke="#3a4655" />
+          <CartesianGrid stroke={chart.grid} />
+          <XAxis dataKey="date" tick={chart.tick} minTickGap={48} stroke={chart.grid} />
+          <YAxis width="auto" yAxisId="load" tick={chart.tick} stroke={chart.grid} />
+          <YAxis width="auto" yAxisId="form" orientation="right" tick={chart.tick} stroke={chart.grid} />
+          <Tooltip contentStyle={chart.tooltip} />
+          <ReferenceLine yAxisId="form" y={0} stroke="var(--dim)" />
           <Area yAxisId="load" dataKey="ctl" name="Fitness" stroke={COLORS.ctl} strokeWidth={1.8} fill="url(#ctlFill)" dot={false} />
           <Line yAxisId="load" dataKey="atl" name="Fatigue" stroke={COLORS.atl} strokeWidth={1.6} dot={false} />
           <Line yAxisId="form" dataKey="tsb" name="Form" stroke={COLORS.tsb} strokeWidth={1.6} dot={false} />
@@ -87,17 +86,16 @@ export function WeeklyVolumeChart({ weeks }: { weeks: WeekVolume[] }) {
     Bike: w.by_sport.Bike?.hours ?? 0,
     Run: w.by_sport.Run?.hours ?? 0,
   }));
-  const ch = useChart();
   return (
     <div className="card" id="tour-weekly">
-      <div className="card-title">Weekly Volume</div>
-      <div className="card-sub">Hours per sport per week — actual, from Strava</div>
+      <h2 className="card-title">Weekly Volume</h2>
+      <div className="card-sub">Actual hours per sport per week, from Strava</div>
       <ResponsiveContainer width="100%" height={300}>
-        <ComposedChart data={data} margin={{ top: 14, right: 8, left: -22, bottom: 0 }}>
-          <CartesianGrid stroke={ch.grid} vertical={false} />
-          <XAxis dataKey="week" tick={ch.tick} stroke={ch.grid} minTickGap={20} />
-          <YAxis tick={ch.tick} stroke={ch.grid} />
-          <Tooltip contentStyle={ch.tooltip} cursor={{ fill: "rgba(128,128,128,0.12)" }} />
+        <ComposedChart data={data} margin={{ top: 14, right: 16, left: 0, bottom: 0 }}>
+          <CartesianGrid stroke={chart.grid} vertical={false} />
+          <XAxis dataKey="week" tick={chart.tick} stroke={chart.grid} minTickGap={20} />
+          <YAxis width="auto" tick={chart.tick} stroke={chart.grid} />
+          <Tooltip contentStyle={chart.tooltip} cursor={{ fill: "rgba(128,128,128,0.12)" }} />
           <Bar dataKey="Swim" stackId="a" fill={COLORS.swim} radius={[0, 0, 0, 0]} />
           <Bar dataKey="Bike" stackId="a" fill={COLORS.bike} />
           <Bar dataKey="Run" stackId="a" fill={COLORS.run} radius={[2, 2, 0, 0]} />
@@ -141,11 +139,10 @@ export function MiniSpark({
   data: { x: string; v: number }[]; invert?: boolean; fmt?: (v: number) => string;
 }) {
   const id = `sp-${title.replace(/\s/g, "")}`;
-  const ch = useChart();
   return (
     <div className="mini">
       <div className="mini-head">
-        <div className="mini-title"><span className="dot" style={{ background: color }} />{title}</div>
+        <h3 className="mini-title"><span className="dot" style={{ background: color }} />{title}</h3>
         <div className="mini-unit">{unit}</div>
       </div>
       {data.length ? (
@@ -158,7 +155,7 @@ export function MiniSpark({
               </linearGradient>
             </defs>
             <YAxis hide domain={["dataMin", "dataMax"]} reversed={invert} />
-            <Tooltip contentStyle={ch.tooltip} formatter={(v) => (fmt && typeof v === "number" ? fmt(v) : v)} labelStyle={{ color: "var(--muted)" }} />
+            <Tooltip contentStyle={chart.tooltip} formatter={(v) => (fmt && typeof v === "number" ? fmt(v) : v)} labelStyle={{ color: "var(--muted)" }} />
             <Area dataKey="v" stroke={color} strokeWidth={1.8} fill={`url(#${id})`} dot={{ r: 1.6, fill: color }} />
           </AreaChart>
         </ResponsiveContainer>
@@ -202,14 +199,14 @@ export function ReadinessCard({ readiness, raceName }: { readiness: Readiness; r
 
   return (
     <div className="card readiness" id="tour-readiness">
-      <div className="rd-label">Race Readiness — {raceName}</div>
+      <h2 className="rd-label">Race readiness: {raceName}</h2>
       {readiness.total ? (
         <>
           <div className="rd-top">
             <div className="rd-finish">{readiness.total.display}</div>
             <div className="rd-cap">
               {incomplete ? (
-                <>partial estimate<br />— missing a leg</>
+                <>partial estimate<br />(missing a leg)</>
               ) : (
                 <>projected finish<br />at current fitness</>
               )}
@@ -219,7 +216,7 @@ export function ReadinessCard({ readiness, raceName }: { readiness: Readiness; r
                 <div className="rd-split" key={leg}>
                   <div className="k" style={{ textTransform: "capitalize" }}>{leg}</div>
                   <div className="v" style={legs[leg] ? undefined : { color: "var(--dim)" }}>
-                    {legs[leg]?.display ?? "—"}
+                    {legs[leg]?.display ?? "–"}
                   </div>
                 </div>
               ))}
@@ -237,13 +234,13 @@ export function ReadinessCard({ readiness, raceName }: { readiness: Readiness; r
             <div className="rd-basis">
               {legs.bike.basis === "measured_speed_ftp_scaled"
                 ? "Bike: your long-ride speed, scaled from ride power to race intensity."
-                : "Bike: raw long-ride speed — add FTP and ride with power to scale it to race intensity."}
+                : "Bike: raw long-ride speed. Add FTP and ride with power to scale it to race intensity."}
             </div>
           )}
 
           {incomplete && (
             <div className="rd-missing">
-              ⚠ Missing <b>{missingLabels}</b> —{" "}
+              Missing <b>{missingLabels}</b>:{" "}
               {/* bike_speed_history is NOT a threshold: the bike split comes from
                   your own long-ride speed, so no Settings value can supply it. */}
               {thresholdMissing.length > 0 && (
@@ -254,7 +251,7 @@ export function ReadinessCard({ readiness, raceName }: { readiness: Readiness; r
                 </>
               )}
               {readiness.missing.includes("bike_speed_history") && (
-                <>the bike split needs a ride of 1 h+ in the last 12 weeks — sync Strava{" "}
+                <>the bike split needs a ride of 1 h+ in the last 12 weeks. Sync Strava{" "}
                 </>
               )}
               to project the timeline and cut-offs.
@@ -264,8 +261,8 @@ export function ReadinessCard({ readiness, raceName }: { readiness: Readiness; r
           {segs.length > 0 && (
             <div className="timeline">
               <div className="timeline-ends">
-                <span>START</span>
-                <span>FINISH CUT-OFF {finishCut?.limit ?? "8:30:00"}</span>
+                <span>Start</span>
+                <span>Finish cut-off {finishCut?.limit ?? "8:30:00"}</span>
               </div>
               <div className="timeline-track">
                 {segs.map((s, i) => (
@@ -277,7 +274,7 @@ export function ReadinessCard({ readiness, raceName }: { readiness: Readiness; r
               </div>
               <div className="timeline-labels">
                 {marks.map((m, i) => (
-                  <span key={i} style={{ left: pct(m.s) }}>{m.label}</span>
+                  <span key={i} style={{ left: pct(m.s), transform: `translateX(-${pct(m.s)})` }}>{m.label}</span>
                 ))}
               </div>
             </div>
@@ -291,10 +288,10 @@ export function ReadinessCard({ readiness, raceName }: { readiness: Readiness; r
               {readiness.cutoffs.map((c) => (
                 <div className="cutoff-grid cutoff-row" key={c.checkpoint}>
                   <span className="name"><span className="dot" style={{ background: dotFor(c.checkpoint) }} />{c.checkpoint}</span>
-                  <span className="proj">{c.projected ?? "—"}</span>
+                  <span className="proj">{c.projected ?? "–"}</span>
                   <span className="lim">{c.limit}</span>
                   <span className={`margin ${c.ok ? "ok" : c.ok === false ? "bad" : ""}`}>
-                    {c.ok == null ? "—" : `${c.ok ? "✓" : "✗"} ${c.margin}`}
+                    {c.ok == null ? "–" : `${c.ok ? "✓" : "✗"} ${c.margin}`}
                   </span>
                 </div>
               ))}
