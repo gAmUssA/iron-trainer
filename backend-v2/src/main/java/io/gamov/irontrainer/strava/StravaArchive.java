@@ -64,10 +64,10 @@ public final class StravaArchive {
             zf.stream().forEach(e -> names.add(e.getName()));
             String csvName = names.stream().filter(n -> n.endsWith("activities.csv")).findFirst().orElse(null);
             if (csvName == null) {
-                throw new IllegalArgumentException("No activities.csv found — is this a Strava data export ZIP?");
+                throw new IllegalArgumentException("No activities.csv found. Is this a Strava data export ZIP?");
             }
             if (zf.getEntry(csvName).getSize() > MAX_MEMBER_BYTES) {
-                throw new IllegalArgumentException("activities.csv is implausibly large — refusing to import.");
+                throw new IllegalArgumentException("activities.csv is implausibly large, refusing to import.");
             }
             String text = new String(readAll(zf, csvName), StandardCharsets.UTF_8);
             if (!text.isEmpty() && text.charAt(0) == '﻿') {

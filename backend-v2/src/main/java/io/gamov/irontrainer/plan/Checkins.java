@@ -64,11 +64,11 @@ public final class Checkins {
         String level = (String) ready.get("level");
         if (avg <= 2.5 && "green".equals(level)) {
             return "Feel vs data: you rate the week " + Py.f1(avg) + "/5 but your training load is "
-                    + "steady — the fatigue is probably coming from sleep or life stress, not the plan. "
+                    + "steady. The fatigue is probably coming from sleep or life stress, not the plan. "
                     + "Worth a look.";
         }
         if (avg >= 3.5 && ("amber".equals(level) || "red".equals(level))) {
-            return "Feel vs data: you feel good (" + Py.f1(avg) + "/5) but the numbers disagree — "
+            return "Feel vs data: you feel good (" + Py.f1(avg) + "/5) but the numbers disagree: "
                     + firstReason(ready) + " Don't let a good day bait an overreach.";
         }
         return "Feel vs data: aligned (" + Py.f1(avg) + "/5 vs a " + level + " load picture).";

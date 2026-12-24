@@ -575,7 +575,7 @@ export async function pollJob<T>(jobId: number, intervalMs = 1500, timeoutMs = 1
       }
       if (++misses > 4) throw e; // 5 consecutive failures — give up
     }
-    if (Date.now() > deadline) throw new Error("operation timed out — check back later");
+    if (Date.now() > deadline) throw new Error("operation timed out. Check back later");
     await new Promise((r) => setTimeout(r, intervalMs));
   }
 }
@@ -716,19 +716,19 @@ export function stravaErrorMessage(code: string | null): string | null {
   if (!code) return null;
   const map: Record<string, string> = {
     access_denied: "Strava sign-in was cancelled or access was denied.",
-    no_code: "Strava sign-in didn’t complete — please try again.",
-    invalid_state: "Strava sign-in expired — please try again.",
-    exchange_failed: "Couldn’t complete Strava sign-in — please try again.",
+    no_code: "Strava sign-in didn’t complete. Please try again.",
+    invalid_state: "Strava sign-in expired. Please try again.",
+    exchange_failed: "Couldn’t complete Strava sign-in. Please try again.",
     not_allowed: "This Strava account isn’t approved on this instance yet.",
     limit:
-      "This app has reached its Strava connected-athlete limit — the owner needs to request an increase.",
+      "This app has reached its Strava connected-athlete limit. The owner needs to request an increase.",
   };
-  return map[code] ?? "Strava sign-in failed — please try again.";
+  return map[code] ?? "Strava sign-in failed. Please try again.";
 }
 
 // ── formatting helpers ────────────────────────────────────────────────────────
 export function paceKm(secPerKm: number | null): string {
-  if (secPerKm == null || secPerKm <= 0) return "—"; // 0/negative pace is no pace
+  if (secPerKm == null || secPerKm <= 0) return "–"; // 0/negative pace is no pace
 
   const total = Math.round(secPerKm); // round first so :60 can't appear
   const m = Math.floor(total / 60);
@@ -736,7 +736,7 @@ export function paceKm(secPerKm: number | null): string {
   return `${m}:${s.toString().padStart(2, "0")}/km`;
 }
 export function pace100(secPer100: number | null): string {
-  if (secPer100 == null || secPer100 <= 0) return "—";
+  if (secPer100 == null || secPer100 <= 0) return "–";
   const total = Math.round(secPer100);
   const m = Math.floor(total / 60);
   const s = total % 60;

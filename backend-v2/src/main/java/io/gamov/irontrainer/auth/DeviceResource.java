@@ -102,7 +102,7 @@ public class DeviceResource {
         String deviceName = (String) dn;
         String client = clientKey(xff, request);
         if (throttle.throttled(client)) {
-            throw new WebApplicationException("Too many attempts — try again in a minute.", 429);
+            throw new WebApplicationException("Too many attempts. Try again in a minute.", 429);
         }
         Map<String, Object> result = devices.claimPairingCode(code.strip(), deviceName);
         if (result == null) {

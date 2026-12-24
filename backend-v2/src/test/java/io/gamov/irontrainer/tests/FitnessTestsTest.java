@@ -85,7 +85,7 @@ class FitnessTestsTest {
     void toWorkoutShape() {
         Map<String, Object> w = FitnessTests.toWorkout("bike-ftp-20");
         assertEquals("Bike", w.get("sport"));
-        assertEquals("Bike — 20-min FTP (test)", w.get("title"));
+        assertEquals("Bike: 20-min FTP (test)", w.get("title"));
         assertEquals("test", w.get("intensity"));
         assertEquals(2700, w.get("duration_s"));  // 900 + 1200 + 600
         assertEquals(List.of("sport", "title", "description", "intensity", "steps", "duration_s"),

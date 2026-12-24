@@ -74,7 +74,7 @@ public class AdminResource {
         // keeps it separate from the device-claim throttle sharing the same bean.
         String client = "admin:" + clientKey(xff, request);
         if (throttle.throttled(client)) {
-            throw new WebApplicationException("Too many attempts — try again in a minute.", 429);
+            throw new WebApplicationException("Too many attempts. Try again in a minute.", 429);
         }
         if (req == null || req.password() == null
                 || !MessageDigest.isEqual(req.password().getBytes(StandardCharsets.UTF_8),

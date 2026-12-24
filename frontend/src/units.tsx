@@ -72,7 +72,7 @@ export function hmsToSecs(text: string): number | null {
 
 /** sec/km → a pace string in the chosen unit, e.g. "8:39/mi" or "5:23/km". */
 export function paceInUnit(secPerKm: number | null, unit: DistanceUnit): string {
-  if (!secPerKm) return "—";
+  if (!secPerKm) return "–";
   const per = unit === "mi" ? secPerKm * (M_PER_MI / 1000) : secPerKm;
   const m = Math.floor(per / 60);
   const s = Math.round(per % 60).toString().padStart(2, "0");
