@@ -121,6 +121,14 @@ struct HealthIngestClient {
         return f
     }()
 
+    /// Distinct days a payload carries: what the server's `days` should equal when
+    /// everything was stored.
+    static func dayCount(_ payload: [String: Any]) -> Int {
+        let metrics = (payload["data"] as? [String: Any])?["metrics"] as? [[String: Any]] ?? []
+        let points = metrics.flatMap { $0["data"] as? [[String: Any]] ?? [] }
+        return Set(points.compactMap { ($0["date"] ?? $0["sleepEnd"]) as? String }).count
+    }
+
     static func dayString(_ d: Date) -> String { dayFormatter.string(from: d) }
 }
 
@@ -138,7 +146,19 @@ final class NativeHealthSync: ObservableObject {
     /// (like HAE's) make the sync self-healing: a failed/no-op POST, an edit, or a
     /// deletion within the window is corrected on the next sync. The backend upsert
     /// dedupes. Bounds cost — a week of samples is tiny.
-    private let syncWindowDays = 7
+    nonisolated static let syncWindowDays = 7
+
+    /// Cleared on pairing changes, so a new server or account gets a full backfill.
+    static let lastFullSyncKey = "healthkit.lastFullSync"
+
+    /// Days to read so a gap since the last fully stored sync is backfilled. Without
+    /// one (new install, new pairing) it reads the longest supported history.
+    nonisolated static func windowDays(lastFullSync: Date?, now: Date) -> Int {
+        let longest = HealthKitReader.historyWindowDays
+        guard let lastFullSync else { return longest }
+        let gap = Calendar.current.dateComponents([.day], from: lastFullSync, to: now).day ?? longest
+        return min(longest, max(0, gap) + syncWindowDays)
+    }
 
     private let store = HKHealthStore()
     private let reader = HealthKitReader()
@@ -179,7 +199,7 @@ final class NativeHealthSync: ObservableObject {
         }
     }
 
-    /// Read the recent window fully → assemble → POST. Idempotent and self-healing:
+    /// Read the window since the last full sync → assemble → POST. Idempotent and self-healing:
     /// no anchors are advanced, so nothing is ever consumed-past-unsent. A 2xx that
     /// stored 0 days (revoked bearer) is treated as a failure, not success, and the
     /// next sync retries the same window.
@@ -188,9 +208,14 @@ final class NativeHealthSync: ObservableObject {
         isSyncing = true
         defer { isSyncing = false }
         do {
-            let (quantities, sleep) = try await reader.recentSamples(days: syncWindowDays)
+            let started = Date()
+            let lastFullSync = UserDefaults.standard.object(forKey: Self.lastFullSyncKey) as? Date
+            let days = Self.windowDays(lastFullSync: lastFullSync, now: started)
+            let (quantities, sleep) = try await reader.recentSamples(days: days)
             let records = NightAssembler.assemble(sleep: sleep, quantities: quantities)
-            guard !records.isEmpty else {   // nothing to send — not an error
+            // Nothing to send is not an error, but it is not a full sync either: denied
+            // read access looks exactly like this.
+            guard !records.isEmpty else {
                 lastSync = Date()
                 lastError = nil
                 return
@@ -201,6 +226,11 @@ final class NativeHealthSync: ObservableObject {
             } else {
                 lastSync = Date()
                 lastError = nil
+                // A re-pair during the POST must not mark the new account as synced.
+                if stored >= HealthIngestClient.dayCount(HealthIngestClient.payload(records)),
+                   self.bearer == bearer {
+                    UserDefaults.standard.set(started, forKey: Self.lastFullSyncKey)
+                }
             }
         } catch {
             lastError = error.localizedDescription
