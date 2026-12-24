@@ -111,12 +111,12 @@ public final class WhoopArchive {
         if (entry == null) {
             if (required) {
                 throw new IllegalArgumentException(
-                        "No " + fileName + " found — is this a WHOOP data export ZIP?");
+                        "No " + fileName + " found. Is this a WHOOP data export ZIP?");
             }
             return List.of();
         }
         if (entry.getSize() > MAX_MEMBER_BYTES) {
-            throw new IllegalArgumentException(fileName + " is implausibly large — refusing to import.");
+            throw new IllegalArgumentException(fileName + " is implausibly large, refusing to import.");
         }
         String text;
         try (InputStream in = zf.getInputStream(entry)) {

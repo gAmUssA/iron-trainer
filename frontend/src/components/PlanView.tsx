@@ -13,14 +13,10 @@ import {
 import { SPORT, fmtDur } from "../sport";
 
 function phaseColor(phase: string): string {
-  if (phase === "base") return "#4ade80";
-  if (phase === "build") return "#ffb454";
-  if (phase === "peak") return "#ff5d3b";
-  return "#38bdf8"; // taper
-}
-function glow(hex: string): string {
-  const n = parseInt(hex.slice(1), 16);
-  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},0.18)`;
+  if (phase === "base") return "var(--ok)";
+  if (phase === "build") return "var(--bike)";
+  if (phase === "peak") return "var(--accent)";
+  return "var(--swim)"; // taper
 }
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -55,25 +51,35 @@ export function PlanView({
   })();
   const [result, setResult] = useState<GenerateResult | null>(null);
   const [reconciled, setReconciled] = useState<ReconcileResult | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [openWeek, setOpenWeek] = useState<string | null>(null);
 
   const complByWeek = new Map(compliance.map((c) => [c.week_start, c]));
   const weeks = plan.plan?.weeks ?? [];
 
   async function generate() {
+    if (plan.plan && !window.confirm(
+      "Regenerate the plan? This replaces your current plan and its completion history."
+    )) return;
     setBusy(true);
+    setError(null);
     try {
       setResult(await api.generatePlan(anthropicReady));
       onChanged();
+    } catch (e) {
+      setError(`Could not generate the plan: ${e}`);
     } finally {
       setBusy(false);
     }
   }
   async function reconcile() {
     setBusy(true);
+    setError(null);
     try {
       setReconciled(await api.reconcile(1));
       onChanged();
+    } catch (e) {
+      setError(`Could not update the plan: ${e}`);
     } finally {
       setBusy(false);
     }
@@ -88,17 +94,17 @@ export function PlanView({
     <div className="card" id="tour-plan">
       <div className="plan-head">
         <div>
-          <div className="card-title">{weeks.length ? `${weeks.length}-Week Plan to Race Day` : "Training Plan"}</div>
+          <h2 className="card-title">{weeks.length ? `${weeks.length}-Week Plan to Race Day` : "Training Plan"}</h2>
           <div className="card-sub">
-            Base → Build → Peak → 2-week taper · validated &amp; ramp-capped · tap a week to expand
-            {generatedLine ? ` · ${generatedLine}` : ""}
+            Base, build, peak, then a 2-week taper. Weekly increases are capped. Select a week to see its sessions.
+            {generatedLine ? ` ${generatedLine}.` : ""}
           </div>
         </div>
         <div className="actions">
-          {plan.plan && <a className="btn" href={api.planZipUrl}>↓ Full plan (.zip)</a>}
+          {plan.plan && <a className="btn" href={api.planZipUrl}>Download plan (.zip)</a>}
           {plan.plan && (
             <button className="btn" onClick={reconcile} disabled={busy} title="Match completed workouts, re-plan next week from latest fitness">
-              {busy ? "Working…" : "↻ Update plan"}
+              {busy ? "Working…" : "Update plan"}
             </button>
           )}
           <button className="btn primary" onClick={generate} disabled={busy}>
@@ -107,7 +113,8 @@ export function PlanView({
         </div>
       </div>
 
-      {!anthropicReady && <p className="muted small">Claude not configured — plan uses the deterministic template.</p>}
+      {error && <p className="error-text" role="alert">{error}</p>}
+      {!anthropicReady && <p className="muted small">AI planning is not set up, so the plan uses the built-in template.</p>}
 
       {reconciled && (
         <p className="muted small" style={{ marginTop: 6 }}>
@@ -123,7 +130,7 @@ export function PlanView({
       {result && (
         <div className="gen-result">
           <p className="muted small">
-            {result.llm_used ? "🤖 AI-adapted" : "📋 Template"} · {result.weeks} weeks · {result.workouts} workouts
+            {result.llm_used ? "AI-adapted" : "Template"} · {result.weeks} weeks · {result.workouts} workouts
           </p>
           {result.adjustments.length > 0 && (
             <details>
@@ -140,8 +147,8 @@ export function PlanView({
 
       {weeks.length > 0 && (
         <p className="muted small" style={{ marginTop: 8 }}>
-          <b>.fit</b> → Garmin Connect (all sports: Workouts → Import → Send to Device).{" "}
-          <b>.zwo</b> → TrainingPeaks (bike only; its import doesn’t accept .fit or run/swim).
+          <b>.fit</b> is for Garmin Connect, all sports (Workouts, Import, then Send to Device).{" "}
+          <b>.zwo</b> is for TrainingPeaks, bike only (its import doesn’t accept .fit, run or swim).
         </p>
       )}
 
@@ -153,8 +160,8 @@ export function PlanView({
             const cm = complByWeek.get(w.week_start);
             return (
               <div className="week" key={w.week_start}>
-                <button className="week-row" onClick={() => setOpenWeek(open ? null : w.week_start)}>
-                  <span className="week-dot" style={{ background: color, boxShadow: `0 0 0 3px ${glow(color)}` }} />
+                <button className="week-row" aria-expanded={open} onClick={() => setOpenWeek(open ? null : w.week_start)}>
+                  <span className="week-dot" style={{ background: color }} />
                   <span className="week-n">W{w.week_index}</span>
                   <span className="week-date">{w.week_start.slice(5)}</span>
                   <span className="week-phase">{cap(w.phase)}{w.is_recovery ? " · Recovery" : ""}</span>
@@ -164,7 +171,7 @@ export function PlanView({
                     </span>
                   ) : null}
                   <span className="week-hours">{w.target_hours}h</span>
-                  <span className={`week-caret${open ? " open" : ""}`}>▾</span>
+                  <span className={`week-caret${open ? " open" : ""}`} aria-hidden>▾</span>
                 </button>
                 {open && (
                   <div className="week-body">
@@ -186,11 +193,12 @@ export function PlanView({
 }
 
 function SessionRow({ wo }: { wo: PlannedWorkout }) {
-  const sp = SPORT[wo.sport] ?? { color: "#9aa0ac", label: wo.sport.toUpperCase() };
+  const sp = SPORT[wo.sport] ?? { color: "var(--muted)", label: wo.sport.toUpperCase() };
   const st = STATUS[wo.status ?? "planned"] ?? STATUS.planned;
   const [open, setOpen] = useState(false);
   const [fueling, setFueling] = useState<WorkoutFueling | null>(null);
   const [loading, setLoading] = useState(false);
+  const [fuelError, setFuelError] = useState(false);
   // Anything ≥45 min is worth showing a fueling card for.
   const fuelable = (wo.duration_s ?? 0) >= 45 * 60;
 
@@ -202,6 +210,9 @@ function SessionRow({ wo }: { wo: PlannedWorkout }) {
       try {
         const r = await api.workoutFueling(wo.id);
         setFueling(r.fueling);
+        setFuelError(false);
+      } catch {
+        setFuelError(true);
       } finally {
         setLoading(false);
       }
@@ -211,32 +222,33 @@ function SessionRow({ wo }: { wo: PlannedWorkout }) {
   return (
     <>
       <div className="session">
-        <span className={`session-status ${st.cls}`} title={wo.status ?? "planned"}>{st.mark}</span>
+        <span className={`session-status ${st.cls}`} title={wo.status ?? "planned"}><span aria-hidden>{st.mark}</span><span className="sr-only">{wo.status ?? "planned"}</span></span>
         <span className="sport-badge" style={{ color: sp.color, borderColor: sp.color, border: `1px solid ${sp.color}` }}>{sp.label}</span>
         <span className="session-date">{wo.date.slice(5)}</span>
         <span className="session-title">
           {wo.intensity === "test" && (
-            <span className="sport-badge" style={{ color: "var(--accent)", border: "1px solid var(--accent)", marginRight: 6 }}>TEST</span>
+            <span className="sport-badge" style={{ color: "var(--text-2)", border: "1px solid var(--muted)", marginRight: 6 }}>TEST</span>
           )}
           {wo.title}
         </span>
         <span className="session-meta">{fmtDur(wo.duration_s)} · {wo.intensity} · {wo.planned_tss} TSS</span>
         <span className="session-dl">
           {fuelable && (
-            <button className="fuel-toggle" onClick={toggle} title="Fueling plan for this session">
-              🍌{open ? " ▴" : " ▾"}
+            <button className="fuel-toggle" onClick={toggle} aria-expanded={open} title="Fueling plan for this session">
+              Fuel
             </button>
           )}
-          <a href={api.workoutFitUrl(wo.id)} title="Garmin Connect → Workouts → Import (all sports)">.fit</a>
+          <a href={api.workoutFitUrl(wo.id)} title="Garmin Connect: Workouts, Import (all sports)">.fit</a>
           {(wo.sport === "Bike" || wo.sport === "Brick") && (
-            <a href={api.workoutZwoUrl(wo.id)} title="TrainingPeaks → Workout Library → Workout Import (bike)">.zwo</a>
+            <a href={api.workoutZwoUrl(wo.id)} title="TrainingPeaks: Workout Library, Workout Import (bike)">.zwo</a>
           )}
-          <a href={api.workoutItwUrl(wo.id)} title="Apple Watch → open in the Iron Trainer helper app">.itw</a>
+          <a href={api.workoutItwUrl(wo.id)} title="Apple Watch: open in the Iron Trainer iPhone app">.itw</a>
         </span>
       </div>
       {open && (
         <div className="fuel-card">
           {loading && <span className="muted small">Loading fueling…</span>}
+          {fuelError && <span className="error-text" role="alert">Could not load fueling. Close and reopen to try again.</span>}
           {fueling && !fueling.needed && (
             <span className="muted small">{fueling.note ?? "No in-session fueling needed."}</span>
           )}

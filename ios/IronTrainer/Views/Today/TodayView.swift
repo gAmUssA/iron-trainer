@@ -6,6 +6,7 @@ struct TodayView: View {
     @EnvironmentObject private var auth: AuthModel
     @EnvironmentObject private var model: ImportModel
     let plan: TrainingPlan
+    let onSelectDay: (String) -> Void
 
     private enum CheckinState: Equatable { case idle, running, failed(String) }
     @State private var checkinState: CheckinState = .idle
@@ -31,6 +32,8 @@ struct TodayView: View {
                     ReadinessBanner(readiness: readiness)
                 }
 
+                WeekStrip(workouts: plan.workouts, selected: todayKey, onSelect: onSelectDay)
+
                 if let hero = todaysWorkouts.first {
                     Text("Today").font(.title3).fontWeight(.semibold)
                     WorkoutHeroCard(workout: hero)
@@ -46,7 +49,7 @@ struct TodayView: View {
                     CompactWorkoutRow(workout: tomorrow)
                 }
 
-                NavigationLink(value: PlanRoute.fullPlan) {
+                NavigationLink(value: PlanRoute.fullPlan(day: todayKey)) {
                     HStack {
                         Label("View full plan", systemImage: "list.bullet.rectangle")
                         Spacer()
@@ -335,7 +338,7 @@ private struct CheckinStorySheet: View {
 /// Pushing — rather than swapping the root via ImportModel state — is what
 /// gives the detail screen a system back button.
 enum PlanRoute: Hashable {
-    case fullPlan
+    case fullPlan(day: String)
     case workout(ItwWorkout)
 }
 

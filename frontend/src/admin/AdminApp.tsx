@@ -45,7 +45,7 @@ function AdminLogin({ onSuccess }: { onSuccess: () => void }) {
       else if (status === 503) setError("Admin console isn't configured (ADMIN_PASSWORD not set).");
       else setError("Incorrect password.");
     } catch {
-      setError("Login failed — couldn't reach the server.");
+      setError("Login failed. Couldn't reach the server.");
     } finally {
       setBusy(false);
     }
@@ -54,15 +54,18 @@ function AdminLogin({ onSuccess }: { onSuccess: () => void }) {
   return (
     <div className="admin-wrap">
       <form className="card admin-login" onSubmit={submit}>
-        <h2>Admin</h2>
-        <p className="muted small">Ops console — password required.</p>
-        <input
-          type="password"
-          value={password}
-          autoFocus
-          placeholder="Admin password"
-          onChange={(e) => setPassword(e.target.value)}
-        />
+        <h1>Admin</h1>
+        <p className="muted small">Ops console. Password required.</p>
+        <label className="field">
+          <span>Admin password</span>
+          <input
+            type="password"
+            value={password}
+            autoFocus
+            autoComplete="current-password"
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </label>
         {error && <div className="card error" role="alert">{error}</div>}
         <button className="btn primary" disabled={busy || !password}>{busy ? "…" : "Sign in"}</button>
       </form>
@@ -82,12 +85,13 @@ function AdminShell({ onLogout }: { onLogout: () => void }) {
 
   return (
     <div className="admin-wrap admin-console">
+      <h1 className="sr-only">Admin console</h1>
       <header className="admin-header">
         <nav className="admin-nav">
-          <button className={`btn tiny ${tab === "health" ? "primary" : ""}`} onClick={() => setTab("health")}>Health</button>
-          <button className={`btn tiny ${tab === "ingests" ? "primary" : ""}`} onClick={() => setTab("ingests")}>Ingests</button>
-          <button className={`btn tiny ${tab === "users" ? "primary" : ""}`} onClick={() => setTab("users")}>Users</button>
-          <button className={`btn tiny ${tab === "jobs" ? "primary" : ""}`} onClick={() => setTab("jobs")}>Jobs</button>
+          <button className={`btn tiny ${tab === "health" ? "primary" : ""}`} aria-current={tab === "health" ? "page" : undefined} onClick={() => setTab("health")}>Health</button>
+          <button className={`btn tiny ${tab === "ingests" ? "primary" : ""}`} aria-current={tab === "ingests" ? "page" : undefined} onClick={() => setTab("ingests")}>Ingests</button>
+          <button className={`btn tiny ${tab === "users" ? "primary" : ""}`} aria-current={tab === "users" ? "page" : undefined} onClick={() => setTab("users")}>Users</button>
+          <button className={`btn tiny ${tab === "jobs" ? "primary" : ""}`} aria-current={tab === "jobs" ? "page" : undefined} onClick={() => setTab("jobs")}>Jobs</button>
         </nav>
         <button className="btn tiny" onClick={logout}>Logout</button>
       </header>
@@ -135,7 +139,7 @@ function IngestsView({ onLogout }: { onLogout: () => void }) {
       <div className="admin-filters">
         <span className="muted small">Window:</span>
         {WINDOWS.map((w) => (
-          <button key={w} className={`btn tiny ${days === w ? "primary" : ""}`} onClick={() => { setOffset(0); setDays(w); }}>{w}d</button>
+          <button key={w} className={`btn tiny ${days === w ? "primary" : ""}`} aria-pressed={days === w} onClick={() => { setOffset(0); setDays(w); }}>{w}d</button>
         ))}
         <select aria-label="Filter by source" value={source} onChange={(e) => { setOffset(0); setSource(e.target.value); }}>
           {SOURCES.map((s) => <option key={s} value={s}>{s || "all sources"}</option>)}
@@ -150,10 +154,10 @@ function IngestsView({ onLogout }: { onLogout: () => void }) {
 
       {error && <div className="card error" role="alert">{error}</div>}
 
-      <h3 className="admin-subhead">
+      <h2 className="admin-subhead">
         Last ingest per client
         {attention > 0 && <span className="pill pill-failed" style={{ marginLeft: 8 }}>{attention} {attention === 1 ? "needs" : "need"} attention</span>}
-      </h3>
+      </h2>
       <table className="admin-table">
         <thead>
           <tr><th>source</th><th>athlete</th><th>last seen</th><th>status</th><th>days</th><th>records</th></tr>
@@ -164,11 +168,11 @@ function IngestsView({ onLogout }: { onLogout: () => void }) {
             return (
               <tr key={l.id}>
                 <td>{l.source}</td>
-                <td>{l.athlete_id ?? "—"}</td>
-                <td className="mono" title={fmt(l.received_at)}>{timeAgo(l.received_at) ?? "—"}</td>
+                <td>{l.athlete_id ?? "–"}</td>
+                <td className="mono" title={fmt(l.received_at)}>{timeAgo(l.received_at) ?? "–"}</td>
                 <td><span className={`pill pill-${st.tone}`}>{st.label}</span></td>
-                <td className="mono">{l.days_stored ?? "—"}</td>
-                <td className="mono">{l.records ?? "—"}</td>
+                <td className="mono">{l.days_stored ?? "–"}</td>
+                <td className="mono">{l.records ?? "–"}</td>
               </tr>
             );
           })}
@@ -176,7 +180,7 @@ function IngestsView({ onLogout }: { onLogout: () => void }) {
         </tbody>
       </table>
 
-      <h3 className="admin-subhead">Recent ingests</h3>
+      <h2 className="admin-subhead">Recent ingests</h2>
       <table className="admin-table">
         <thead>
           <tr><th>id</th><th>source</th><th>athlete</th><th>when</th><th>ok</th><th>days</th><th>records</th><th>unknown</th><th>bad dates</th><th>error</th></tr>
@@ -186,11 +190,11 @@ function IngestsView({ onLogout }: { onLogout: () => void }) {
             <tr key={l.id}>
               <td>{l.id}</td>
               <td>{l.source}</td>
-              <td>{l.athlete_id ?? "—"}</td>
+              <td>{l.athlete_id ?? "–"}</td>
               <td className="mono">{fmt(l.received_at)}</td>
               <td>{l.ok ? <span className="pill pill-succeeded">ok</span> : <span className="pill pill-failed">fail</span>}</td>
-              <td className="mono">{l.days_stored ?? "—"}</td>
-              <td className="mono">{l.records ?? "—"}</td>
+              <td className="mono">{l.days_stored ?? "–"}</td>
+              <td className="mono">{l.records ?? "–"}</td>
               <td className="mono">{(l.unknown_metrics ?? 0) > 0 ? <span className="pill pill-running">{l.unknown_metrics}</span> : "0"}</td>
               <td className="mono">{(l.bad_dates ?? 0) > 0 ? <span className="pill pill-failed">{l.bad_dates}</span> : "0"}</td>
               <td className="err" title={l.error ?? ""}>{l.error ? l.error.slice(0, 80) : ""}</td>
@@ -240,14 +244,14 @@ function HealthView({ onLogout }: { onLogout: () => void }) {
       <div className="admin-filters">
         <span className="muted small">Window:</span>
         {WINDOWS.map((w) => (
-          <button key={w} className={`btn tiny ${days === w ? "primary" : ""}`} onClick={() => setDays(w)}>{w}d</button>
+          <button key={w} className={`btn tiny ${days === w ? "primary" : ""}`} aria-pressed={days === w} onClick={() => setDays(w)}>{w}d</button>
         ))}
         <button className="btn tiny" onClick={() => setNonce((n) => n + 1)}>Refresh</button>
       </div>
 
       {error && <div className="card error" role="alert">{error}</div>}
 
-      <h3 className="admin-subhead">Per-kind failure rate</h3>
+      <h2 className="admin-subhead">Per-kind failure rate</h2>
       <table className="admin-table">
         <thead>
           <tr><th>kind</th><th>failure rate</th><th>total</th><th>ok</th><th>failed</th><th>running</th><th>queued</th><th>p50</th><th>p95</th></tr>
@@ -273,19 +277,19 @@ function HealthView({ onLogout }: { onLogout: () => void }) {
 
       {(data?.daily?.length ?? 0) > 0 && (
         <>
-          <h3 className="admin-subhead">Daily failure trend</h3>
+          <h2 className="admin-subhead">Daily failure trend</h2>
           <div className="card">
             <MiniSpark
               title="Failure rate"
               unit="%"
-              color="#ef4444"
+              color="var(--bad)"
               data={(data?.daily ?? []).map((d) => ({ x: d.date, v: Math.round(d.failure_rate * 1000) / 10 }))}
             />
           </div>
         </>
       )}
 
-      <h3 className="admin-subhead">Recent failures</h3>
+      <h2 className="admin-subhead">Recent failures</h2>
       <table className="admin-table">
         <thead>
           <tr><th>id</th><th>kind</th><th>athlete</th><th>when</th><th>error</th></tr>
@@ -295,12 +299,12 @@ function HealthView({ onLogout }: { onLogout: () => void }) {
             <tr key={f.id}>
               <td>{f.id}</td>
               <td>{f.kind}</td>
-              <td>{f.athlete_id ?? "—"}</td>
+              <td>{f.athlete_id ?? "–"}</td>
               <td className="mono">{fmt(f.created_at)}</td>
               <td className="err" title={f.error ?? ""}>{f.error ? f.error.slice(0, 120) : ""}</td>
             </tr>
           ))}
-          {data && data.recent_failures.length === 0 && <tr><td colSpan={5} className="muted">No failures 🎉</td></tr>}
+          {data && data.recent_failures.length === 0 && <tr><td colSpan={5} className="muted">No failures.</td></tr>}
         </tbody>
       </table>
     </>
@@ -349,13 +353,13 @@ function UsersView({ onLogout }: { onLogout: () => void }) {
           {(users ?? []).map((u) => (
             <tr key={u.id} className={selected === u.id ? "sel" : ""} onClick={() => setSelected(u.id)}>
               <td><button className="admin-rowbtn" onClick={() => setSelected(u.id)}>{u.id}</button></td>
-              <td>{u.name || <span className="muted">—</span>}</td>
+              <td>{u.name || <span className="muted">–</span>}</td>
               <td>{u.connected
                 ? <span className="pill pill-succeeded">connected</span>
-                : <span className="muted">—</span>}</td>
+                : <span className="muted">–</span>}</td>
               <td>{u.apple_linked
                 ? <span className="pill pill-running">linked</span>
-                : <span className="muted">—</span>}</td>
+                : <span className="muted">–</span>}</td>
               <td className="mono">{u.activities}</td>
               <td className="mono">{u.jobs}</td>
               <td className="mono">{u.failed_jobs > 0
@@ -446,13 +450,13 @@ function JobsView({ onLogout }: { onLogout: () => void }) {
   return (
     <>
       <div className="admin-filters">
-        <input placeholder="kind (e.g. strava_sync)" value={kind}
-               onChange={(e) => { setOffset(0); setKind(e.target.value.trim()); }} />
-        <select value={status} onChange={(e) => { setOffset(0); setStatus(e.target.value); }}>
+        <label>Kind<input placeholder="e.g. strava_sync" value={kind}
+               onChange={(e) => { setOffset(0); setKind(e.target.value.trim()); }} /></label>
+        <select aria-label="Filter by status" value={status} onChange={(e) => { setOffset(0); setStatus(e.target.value); }}>
           {STATUSES.map((s) => <option key={s} value={s}>{s || "all statuses"}</option>)}
         </select>
-        <input placeholder="athlete id" value={athleteId} inputMode="numeric"
-               onChange={(e) => { setOffset(0); setAthleteId(e.target.value.trim()); }} />
+        <label>Athlete id<input value={athleteId} inputMode="numeric"
+               onChange={(e) => { setOffset(0); setAthleteId(e.target.value.trim()); }} /></label>
         <button className="btn tiny" onClick={load}>Refresh</button>
       </div>
 
@@ -466,7 +470,7 @@ function JobsView({ onLogout }: { onLogout: () => void }) {
           {jobs.map((j) => (
             <tr key={j.id} className={selected?.id === j.id ? "sel" : ""} onClick={() => setSelected(j)}>
               <td><button className="admin-rowbtn" onClick={() => setSelected(j)}>{j.id}</button></td>
-              <td>{j.athlete_id ?? "—"}</td>
+              <td>{j.athlete_id ?? "–"}</td>
               <td>{j.kind}</td>
               <td><span className={`pill pill-${j.status}`}>{j.status}</span></td>
               <td className="mono">{fmt(j.created_at)}</td>
@@ -490,14 +494,14 @@ function JobsView({ onLogout }: { onLogout: () => void }) {
 }
 
 function fmt(ts: string | null): string {
-  if (!ts) return "—";
+  if (!ts) return "–";
   return ts.replace("T", " ").slice(0, 19);
 }
 
 /** Milliseconds → compact human duration (job p50/p95). Round to whole seconds
  * before splitting so boundaries don't render "1m60s" / "60.0s". */
 function fmtMs(ms: number | null): string {
-  if (ms == null) return "—";
+  if (ms == null) return "–";
   if (ms < 1000) return `${ms}ms`;
   const totalSec = Math.round(ms / 1000);
   if (totalSec < 60) return `${(ms / 1000).toFixed(1)}s`;
@@ -524,8 +528,8 @@ function ingestStatus(l: { ok: boolean; received_at: string | null }): { tone: s
 }
 
 function duration(start: string | null, end: string | null): string {
-  if (!start || !end) return "—";
+  if (!start || !end) return "–";
   const ms = Date.parse(end) - Date.parse(start);
-  if (Number.isNaN(ms) || ms < 0) return "—";
+  if (Number.isNaN(ms) || ms < 0) return "–";
   return ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`;
 }

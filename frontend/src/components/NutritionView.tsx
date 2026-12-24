@@ -2,13 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 import { api, type DailyNutrition, type RaceDayItem, type RaceDayPlan } from "../api";
 
 const PHASE_COLOR: Record<string, string> = {
-  pre_race: "#a78bfa",
-  swim: "#38bdf8",
-  t1: "#9aa0ac",
-  bike: "#ffb454",
-  t2: "#9aa0ac",
-  run: "#4ade80",
-  post_race: "#f472b6",
+  pre_race: "var(--violet)",
+  swim: "var(--swim)",
+  t1: "var(--muted)",
+  bike: "var(--bike)",
+  t2: "var(--muted)",
+  run: "var(--ok)",
+  post_race: "var(--pink)",
 };
 
 function fmtOffset(min: number | undefined): string {
@@ -81,7 +81,7 @@ export function NutritionView({
     <>
       {!hasBodyWeight && (
         <div className="card">
-          <div className="card-title">Set your body weight</div>
+          <h2 className="card-title">Set your body weight</h2>
           <div className="card-sub">
             Hydration, sodium and daily-carb targets need your body weight. Carb targets during
             exercise are shown regardless (they're gut-limited, not weight-based).
@@ -96,7 +96,7 @@ export function NutritionView({
 
       {daily && daily.daily_carb_g != null && (
         <div className="card">
-          <div className="card-title">Daily fueling</div>
+          <h2 className="card-title">Daily fueling</h2>
           <div className="card-sub">
             Scaled to your body weight and current training volume.
           </div>
@@ -131,9 +131,9 @@ export function NutritionView({
         <div className="card">
           <div className="plan-head">
             <div>
-              <div className="card-title">
-                Race-day fueling{plan.race.name ? ` — ${plan.race.name}` : ""}
-              </div>
+              <h2 className="card-title">
+                Race-day fueling{plan.race.name ? `: ${plan.race.name}` : ""}
+              </h2>
               <div className="card-sub">{plan.summary}</div>
             </div>
             {anthropicReady && (
@@ -156,7 +156,7 @@ export function NutritionView({
           <div className="nut-timeline">
             {plan.items.map((item, i) => (
               <div className="nut-item" key={i}>
-                <span className="nut-dot" style={{ background: PHASE_COLOR[item.phase] ?? "#9aa0ac" }} />
+                <span className="nut-dot" style={{ background: PHASE_COLOR[item.phase] ?? "var(--muted)" }} />
                 <span className="nut-time">{fmtOffset(item.offset_min)}</span>
                 <div className="nut-body">
                   <div className="nut-line">

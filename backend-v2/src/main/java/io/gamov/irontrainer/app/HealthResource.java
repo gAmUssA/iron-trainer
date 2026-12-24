@@ -60,7 +60,7 @@ public class HealthResource {
                 LOG.errorf(e, "Deep health check failed");
                 out.put("status", "degraded");
                 out.put("database", "error");
-                out.put("detail", "database unreachable — see server logs");
+                out.put("detail", "database unreachable, see server logs");
                 return Response.status(503).entity(out).build();
             }
         }

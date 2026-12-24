@@ -119,7 +119,7 @@ public class NutritionResource {
             LOG.infof("Race-day nutrition: LLM unavailable (%s) — deterministic fallback.", e.getMessage());
             Map<String, Object> plan = ctx.base();
             List<String> adjustments = new ArrayList<>();
-            adjustments.add("LLM unavailable — showing the deterministic plan.");
+            adjustments.add("LLM unavailable, showing the deterministic plan.");
             if (plan.get("adjustments") instanceof List<?> existing) {
                 for (Object o : existing) adjustments.add(String.valueOf(o));
             }

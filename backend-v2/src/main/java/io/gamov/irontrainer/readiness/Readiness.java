@@ -114,7 +114,7 @@ public final class Readiness {
         if (acwr > ACWR_HIGH) {
             call = "rest"; level = "red";
             reasons.add("Load spike: your 7-day load (" + Py.f0(acute) + " TSS) is " + Py.f2(acwr)
-                    + "x your 4-week norm (" + Py.f0(chronicWeekly) + "/wk) — injury-risk territory. Absorb it.");
+                    + "x your 4-week norm (" + Py.f0(chronicWeekly) + "/wk), which is injury-risk territory. Absorb it.");
         } else if (acwr > ACWR_ELEVATED) {
             call = "easy"; level = "amber";
             reasons.add("Load is ramping fast: 7-day load " + Py.f0(acute) + " TSS vs a 4-week norm of "
@@ -122,17 +122,17 @@ public final class Readiness {
         } else if (tsb != null && tsb < TSB_FATIGUED) {
             call = "easy"; level = "amber";
             reasons.add("Deep fatigue: form (TSB) is " + Py.f0signed(tsb) + ". The load ratio is fine ("
-                    + Py.f2(acwr) + "), but you're digging a hole — go easy until form recovers.");
+                    + Py.f2(acwr) + "), but you're digging a hole. Go easy until form recovers.");
         } else if (streak >= 2) {
             call = "easy"; level = "amber";
             reasons.add(streak + " hard days in a row (each ≥" + Py.f0(hardCut)
-                    + " TSS). The adaptation happens in the easy day — take it.");
+                    + " TSS). The adaptation happens in the easy day, so take it.");
         } else {
             call = "hard"; level = "green";
             if (acwr < ACWR_LOW) {
                 String tsbNote = (tsb != null && tsb > TSB_FRESH)
                         ? ", TSB " + Py.f0signed(tsb) : "";
-                reasons.add("You're fresh — 7-day load " + Py.f0(acute) + " TSS is well under your "
+                reasons.add("You're fresh: 7-day load " + Py.f0(acute) + " TSS is well under your "
                         + Py.f0(chronicWeekly) + "/wk norm (ratio " + Py.f2(acwr) + tsbNote
                         + "). Prime day for a key session.");
             } else {
@@ -179,7 +179,7 @@ public final class Readiness {
         @SuppressWarnings("unchecked")
         List<String> reasons = (List<String>) r.get("reasons");
         String reason = (reasons != null && !reasons.isEmpty()) ? reasons.get(0) : "";
-        return "Today's call: " + label + " — " + reason;
+        return "Today's call: " + label + ". " + reason;
     }
 
     private static List<String> recoveryFlags(List<Map<String, Object>> recovery, LocalDate today) {
@@ -199,21 +199,21 @@ public final class Readiness {
 
         Double sleep = asDouble(latest.get("sleep_h"));
         if (sleep != null && sleep > 0 && sleep < SHORT_SLEEP_H) {
-            flags.add("Short sleep: " + Py.f1(sleep) + "h last night — recovery took the hit before training did.");
+            flags.add("Short sleep: " + Py.f1(sleep) + "h last night. Recovery took the hit before training did.");
         }
 
         Double hrv = asDouble(latest.get("hrv_ms"));
         Double hrvBase = baseline(byDate, latestDay, "hrv_ms");
         if (hrv != null && hrvBase != null && hrvBase > 0 && hrv < HRV_SUPPRESSED_RATIO * hrvBase) {
             flags.add("HRV suppressed: " + Py.f0(hrv) + " ms vs your ~" + Py.f0(hrvBase) + " ms baseline ("
-                    + Py.pct0(hrv / hrvBase) + ") — the nervous system wants an easy day.");
+                    + Py.pct0(hrv / hrvBase) + "). The nervous system wants an easy day.");
         }
 
         Double rhr = asDouble(latest.get("rhr_bpm"));
         Double rhrBase = baseline(byDate, latestDay, "rhr_bpm");
         if (rhr != null && rhrBase != null && rhrBase > 0 && rhr > rhrBase + RHR_ELEVATED_BPM) {
             flags.add("Resting HR elevated: " + Py.f0(rhr) + " bpm vs your ~" + Py.f0(rhrBase)
-                    + " bpm baseline — watch for illness or accumulated fatigue.");
+                    + " bpm baseline. Watch for illness or accumulated fatigue.");
         }
         return flags;
     }

@@ -197,7 +197,7 @@ public class AppleResource {
             LOG.infof("Created athlete %d via Sign in with Apple.", a.id);
             return a;
         } catch (PersistenceException e) {
-            throw new WebApplicationException("Concurrent Apple sign-in — retry.", 409);
+            throw new WebApplicationException("Concurrent Apple sign-in. Try again.", 409);
         }
     }
 }

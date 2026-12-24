@@ -13,11 +13,11 @@ import {
 } from "recharts";
 import { api, pace100, type PmcDay, type SportInsight, type Trends, type WeekVolume } from "../api";
 import { useUnits, metersToUnit, paceInUnit } from "../units";
-import { COLORS, useChart } from "../chartTheme";
+import { COLORS, chart } from "../chartTheme";
 import { WeeklyVolumeChart } from "./Dashboards";
 import { RangePicker } from "./RangePicker";
 
-const IF_COLORS = { easy: "#4ade80", endurance: "#38bdf8", tempo: "#ffb454", hard: "#f87171", unknown: "#5b6270" };
+const IF_COLORS = { easy: "var(--ok)", endurance: "var(--swim)", tempo: "var(--bike)", hard: "var(--bad)", unknown: "var(--dim)" };
 
 // ── Freshness banner ──────────────────────────────────────────────────────────
 function FreshnessBanner({
@@ -46,7 +46,7 @@ function FreshnessBanner({
   return (
     <div className="card stale-banner" role="status">
       <span>
-        ⏳ Data ends <b>{lastActivity}</b> — {daysStale} days ago. Charts only move when new
+        Your data ends on <b>{lastActivity}</b>, {daysStale} days ago. Charts only move when new
         activities are synced.
       </span>
       {connected && (
@@ -89,7 +89,6 @@ function SportTrendChart({
   rolling: { date: string; value: number }[];
   invert?: boolean; fmt?: (v: number) => string;
 }) {
-  const ch = useChart();
   const rollByDate = new Map(rolling.map((r) => [r.date, r.value]));
   const data = points.map((p) => ({
     x: p.date.slice(5),
@@ -100,23 +99,23 @@ function SportTrendChart({
     <div className="card">
       <div className="chart-head">
         <div>
-          <div className="card-title">{title}</div>
-          <div className="card-sub">{unit} — dots are sessions, line is the 28-day trend</div>
+          <h2 className="card-title">{title}</h2>
+          <div className="card-sub">{unit}. Dots are sessions, line is the 28-day trend</div>
         </div>
       </div>
       {data.length ? (
         <ResponsiveContainer width="100%" height={190}>
-          <ComposedChart data={data} margin={{ top: 10, right: 8, left: -14, bottom: 0 }}>
-            <CartesianGrid stroke={ch.grid} />
-            <XAxis dataKey="x" tick={ch.tick} stroke={ch.grid} minTickGap={40} />
-            <YAxis
-              tick={ch.tick} stroke={ch.grid} domain={["auto", "auto"]} reversed={invert}
-              tickFormatter={(v: number) => (fmt ? fmt(v) : String(v))} width={62}
+          <ComposedChart data={data} margin={{ top: 10, right: 16, left: 0, bottom: 0 }}>
+            <CartesianGrid stroke={chart.grid} />
+            <XAxis dataKey="x" tick={chart.tick} stroke={chart.grid} minTickGap={40} />
+            <YAxis width="auto"
+              tick={chart.tick} stroke={chart.grid} domain={["auto", "auto"]} reversed={invert}
+              tickFormatter={(v: number) => (fmt ? fmt(v) : String(v))}
             />
             <Tooltip
-              contentStyle={ch.tooltip}
+              contentStyle={chart.tooltip}
               formatter={(v, name) =>
-                [typeof v === "number" ? (fmt ? fmt(v) : v) : "—", name]}
+                [typeof v === "number" ? (fmt ? fmt(v) : v) : "–", name]}
             />
             <Line dataKey="session" name="session" stroke="none"
                   dot={{ r: 2.2, fill: color, fillOpacity: 0.45, strokeWidth: 0 }} isAnimationActive={false} />
@@ -133,20 +132,19 @@ function SportTrendChart({
 
 // ── Weekly intensity mix ──────────────────────────────────────────────────────
 function IntensityMixChart({ weeks }: { weeks: Trends["insights"]["intensity_weeks"] }) {
-  const ch = useChart();
   const data = weeks.map((w) => ({ week: w.week_start.slice(5), ...w }));
   return (
     <div className="card">
-      <div className="card-title">Intensity Mix</div>
+      <h2 className="card-title">Intensity Mix</h2>
       <div className="card-sub">
-        Weekly hours by session intensity — most volume should be easy/endurance, quality on top
+        Weekly hours by session intensity. Most volume should be easy/endurance, quality on top
       </div>
       <ResponsiveContainer width="100%" height={300}>
-        <ComposedChart data={data} margin={{ top: 14, right: 8, left: -22, bottom: 0 }}>
-          <CartesianGrid stroke={ch.grid} vertical={false} />
-          <XAxis dataKey="week" tick={ch.tick} stroke={ch.grid} minTickGap={20} />
-          <YAxis tick={ch.tick} stroke={ch.grid} />
-          <Tooltip contentStyle={ch.tooltip} cursor={{ fill: "rgba(128,128,128,0.12)" }} />
+        <ComposedChart data={data} margin={{ top: 14, right: 16, left: 0, bottom: 0 }}>
+          <CartesianGrid stroke={chart.grid} vertical={false} />
+          <XAxis dataKey="week" tick={chart.tick} stroke={chart.grid} minTickGap={20} />
+          <YAxis width="auto" tick={chart.tick} stroke={chart.grid} />
+          <Tooltip contentStyle={chart.tooltip} cursor={{ fill: "rgba(128,128,128,0.12)" }} />
           <Bar dataKey="easy" stackId="i" fill={IF_COLORS.easy} />
           <Bar dataKey="endurance" stackId="i" fill={IF_COLORS.endurance} />
           <Bar dataKey="tempo" stackId="i" fill={IF_COLORS.tempo} />
@@ -167,7 +165,6 @@ function IntensityMixChart({ weeks }: { weeks: Trends["insights"]["intensity_wee
 
 // ── CTL trajectory to race day ────────────────────────────────────────────────
 function CtlTrajectoryCard({ pmc, traj }: { pmc: PmcDay[]; traj: NonNullable<Trends["insights"]["ctl_trajectory"]> }) {
-  const ch = useChart();
   type Pt = { date: string; ctl: number | null; proj: number | null };
   const past: Pt[] = pmc.slice(-120).map((d) => ({ date: d.date, ctl: d.ctl, proj: null }));
   const proj: Pt[] = (traj.projection ?? []).map((p) => ({ date: p.date, ctl: null, proj: p.ctl }));
@@ -177,7 +174,7 @@ function CtlTrajectoryCard({ pmc, traj }: { pmc: PmcDay[]; traj: NonNullable<Tre
     <div className="card">
       <div className="chart-head">
         <div>
-          <div className="card-title">Fitness Trajectory</div>
+          <h2 className="card-title">Fitness Trajectory</h2>
           <div className="card-sub">CTL so far, and where your recent load takes it by race day</div>
         </div>
         <div className="kpi-legend">
@@ -192,20 +189,20 @@ function CtlTrajectoryCard({ pmc, traj }: { pmc: PmcDay[]; traj: NonNullable<Tre
         </div>
       </div>
       <ResponsiveContainer width="100%" height={220}>
-        <ComposedChart data={data} margin={{ top: 12, right: 8, left: -18, bottom: 0 }}>
+        <ComposedChart data={data} margin={{ top: 12, right: 16, left: 0, bottom: 0 }}>
           <defs>
             <linearGradient id="trajFill" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor={COLORS.ctl} stopOpacity={0.16} />
               <stop offset="100%" stopColor={COLORS.ctl} stopOpacity={0} />
             </linearGradient>
           </defs>
-          <CartesianGrid stroke={ch.grid} />
-          <XAxis dataKey="x" tick={ch.tick} stroke={ch.grid} minTickGap={48} />
-          <YAxis tick={ch.tick} stroke={ch.grid} />
-          <Tooltip contentStyle={ch.tooltip} />
+          <CartesianGrid stroke={chart.grid} />
+          <XAxis dataKey="x" tick={chart.tick} stroke={chart.grid} minTickGap={48} />
+          <YAxis width="auto" tick={chart.tick} stroke={chart.grid} />
+          <Tooltip contentStyle={chart.tooltip} />
           {traj.race_date && (
             <ReferenceLine x={traj.race_date.slice(5)} stroke={COLORS.proj}
-                           label={{ value: "RACE", fill: COLORS.proj, fontSize: 10 }} />
+                           label={{ value: "Race", position: "insideTopRight", fill: COLORS.proj, fontSize: 11 }} />
           )}
           <Area dataKey="ctl" name="Fitness (CTL)" stroke={COLORS.ctl} strokeWidth={1.8}
                 fill="url(#trajFill)" dot={false} connectNulls={false} />
@@ -239,7 +236,7 @@ export function PrCards({ prs }: { prs: Trends["insights"]["prs"] }) {
   if (!have.length) return null;
   return (
     <div className="card">
-      <div className="card-title">Personal Records</div>
+      <h2 className="card-title">Personal Records</h2>
       <div className="card-sub">Bests from your synced history</div>
       <div className="pr-grid">
         {have.map((e) => (
