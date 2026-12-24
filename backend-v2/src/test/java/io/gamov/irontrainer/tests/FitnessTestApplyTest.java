@@ -62,7 +62,7 @@ class FitnessTestApplyTest {
             p.athleteId = AID;
             p.status = "active";
             p.raceName = "T";
-            p.raceDate = "2026-09-26";
+            p.raceDate = LocalDate.parse(FUTURE_WEEK).plusWeeks(8).toString();
             p.baseWeeklyHours = 8.0;
             p.weeksJson = "[{\"week_start\": \"" + FUTURE_WEEK
                     + "\", \"phase\": \"base\", \"target_hours\": 8.0}]";

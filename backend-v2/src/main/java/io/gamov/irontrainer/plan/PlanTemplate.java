@@ -1,15 +1,16 @@
 package io.gamov.irontrainer.plan;
 
+import io.gamov.irontrainer.metrics.Metrics;
 import io.gamov.irontrainer.util.Py;
 import io.gamov.irontrainer.zones.HrZones;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
-/** Deterministic 70.3 plan structure — faithful port of app/planning/template.py.
- * Builds the season skeleton (phases, weekly volume ramp, recovery cadence) and
+/** Deterministic 70.3 plan structure (rules: ADR 0070). Builds the season skeleton (phases, weekly volume ramp, recovery cadence) and
  * expands any week into concrete structured workouts with power/pace/HR targets
  * from the athlete's thresholds. Used as the offline fallback AND the structural
  * prior handed to the LLM. Pure; no I/O. */
@@ -43,17 +44,32 @@ public final class PlanTemplate {
     // splitting it.
     static final double SWIM_REST_FRACTION = 0.15;
 
+    /** Peak loading week as a multiple of the athlete's weekly-hours target. */
+    static final double PEAK_FACTOR = 1.25;
+    static final double MAX_WEEKLY_GROWTH = 1.06;
+    static final double MIN_BASE_HOURS = 4.0;
+    private static final double MIN_SESSION_H = 0.3;
+
     static LocalDate mondayOf(LocalDate d) {
         return d.minusDays(d.getDayOfWeek().getValue() - 1L);
     }
 
     /** build_season: the week-by-week skeleton from `start` to race week. */
     public static Map<String, Object> buildSeason(LocalDate start, LocalDate raceDate, double weeklyHours) {
-        weeklyHours = Math.max(weeklyHours == 0.0 ? 6.0 : weeklyHours, 4.0);   // max(weekly or 6.0, 4.0)
+        weeklyHours = Math.max(weeklyHours == 0.0 ? 6.0 : weeklyHours, MIN_BASE_HOURS);
         LocalDate firstMonday = mondayOf(start);
         LocalDate raceMonday = mondayOf(raceDate);
         long daysBetween = raceMonday.toEpochDay() - firstMonday.toEpochDay();
-        int nWeeks = Math.max((int) (daysBetween / 7) + 1, 4);
+        int nWeeks = Math.max((int) (daysBetween / 7) + 1, 1);
+        // Spread the climb over the whole season instead of compounding to a ceiling.
+        int loadingWeeks = 0;
+        for (int i = 0; i < nWeeks - 2; i++) {
+            if (i % 4 != 3) {
+                loadingWeeks++;
+            }
+        }
+        double growth = loadingWeeks < 2 ? 1.0
+                : Math.min(MAX_WEEKLY_GROWTH, Math.pow(PEAK_FACTOR, 1.0 / (loadingWeeks - 1)));
 
         List<Map<String, Object>> weeks = new ArrayList<>();
         int buildIndex = 0;
@@ -78,7 +94,7 @@ public final class PlanTemplate {
             if (isTaper || isRecovery) {
                 hours = weeklyHours;
             } else {
-                hours = weeklyHours * Math.pow(1.06, buildIndex);
+                hours = weeklyHours * Math.pow(growth, buildIndex);
                 buildIndex++;
             }
 
@@ -121,46 +137,91 @@ public final class PlanTemplate {
     /** A (sport, dow, hours, intensity, title) template slot. */
     private record Slot(String sport, int dow, double hours, String intensity, String title) {}
 
-    /** expand_week: one skeleton week → structured daily workouts. */
-    public static List<Map<String, Object>> expandWeek(Map<String, Object> week, Map<String, Object> profile) {
+    /** One skeleton week → structured daily workouts. Nothing is scheduled on or
+     * after race day, and the two days before it stay short and easy. */
+    public static List<Map<String, Object>> expandWeek(Map<String, Object> week, Map<String, Object> profile,
+                                                       LocalDate raceDate) {
         LocalDate ws = LocalDate.parse((String) week.get("week_start"));
-        // Python `week.get("target_hours") or 6.0`: a null OR 0.0/falsy value → 6.0.
         Object th = week.get("target_hours");
         double hours = (th == null || ((Number) th).doubleValue() == 0.0) ? 6.0 : ((Number) th).doubleValue();
         boolean recovery = Boolean.TRUE.equals(week.get("is_recovery"));
-        // Python `week.get("phase", "build")`: default ONLY on a MISSING key; a
-        // present null stays null (→ "hard" falls to tempo, not threshold).
+        // A missing phase means "build"; an explicit null stays null (→ tempo).
         String phase = week.containsKey("phase") ? (String) week.get("phase") : "build";
 
+        List<Slot> plan = isRaceWeek(ws, raceDate)
+                ? raceWeek((int) (raceDate.toEpochDay() - ws.toEpochDay()), hours)
+                : trainingWeek(hours, recovery, phase);
+
+        List<Map<String, Object>> workouts = new ArrayList<>();
+        for (Slot s : plan) {
+            LocalDate wd = ws.plusDays(s.dow());
+            Slot slot = s;
+            if (raceDate != null && !isRaceWeek(ws, raceDate)) {
+                long daysToRace = raceDate.toEpochDay() - wd.toEpochDay();
+                if (daysToRace <= 0) {
+                    continue;
+                }
+                if (daysToRace <= 2) {
+                    slot = new Slot(s.sport(), s.dow(), Math.min(s.hours(), 0.5), "endurance", "Easy " + s.sport().toLowerCase(Locale.ROOT));
+                }
+            }
+            workouts.add(workout(slot, wd, profile));
+        }
+        return workouts;
+    }
+
+    static boolean isRaceWeek(LocalDate weekStart, LocalDate raceDate) {
+        return raceDate != null && !raceDate.isBefore(weekStart) && raceDate.isBefore(weekStart.plusDays(7));
+    }
+
+    private static List<Slot> trainingWeek(double hours, boolean recovery, String phase) {
         double swimH = hours * SWIM_SPLIT, bikeH = hours * BIKE_SPLIT, runH = hours * RUN_SPLIT;
         String hard = recovery ? "endurance" : (("build".equals(phase) || "peak".equals(phase)) ? "threshold" : "tempo");
-
-        List<Slot> plan = List.of(
+        return List.of(
                 new Slot("Swim", 1, swimH * 0.45, "endurance", "Technique + aerobic swim"),
                 new Slot("Bike", 1, bikeH * 0.30, hard, "Bike intervals"),
                 new Slot("Run", 2, runH * 0.35, hard, "Run quality session"),
                 new Slot("Swim", 3, swimH * 0.55, recovery ? "endurance" : "threshold", "Swim CSS set"),
                 new Slot("Bike", 5, bikeH * 0.70, "endurance", "Long endurance ride"),
                 new Slot("Run", 6, runH * 0.65, "endurance", "Long run"));
+    }
 
-        List<Map<String, Object>> workouts = new ArrayList<>();
-        for (Slot s : plan) {
-            int durS = (int) (Math.max(s.hours(), 0.3) * 3600);   // int() truncates
-            LocalDate wd = ws.plusDays(s.dow());
-            StepsResult sr = buildSteps(s.sport(), s.intensity(), durS, profile);
-            Map<String, Object> wo = new LinkedHashMap<>();
-            wo.put("date", wd.toString());
-            wo.put("sport", s.sport());
-            wo.put("title", s.title());
-            wo.put("description", describe(s.title(), s.intensity(), profile));
-            wo.put("intensity", s.intensity());
-            wo.put("duration_s", durS);
-            wo.put("distance_m", sr.distance());
-            wo.put("planned_tss", Py.round(durS / 3600.0 * Math.pow(ifFor(s.intensity()), 2) * 100, 1));
-            wo.put("steps", sr.steps());
-            workouts.add(wo);
+    /** Race week, counted back from race day. No session is longer than an hour. */
+    private static List<Slot> raceWeek(int raceDow, double hours) {
+        List<Slot> out = new ArrayList<>();
+        addRaceSlot(out, "Swim", raceDow - 5, hours * 0.20, "endurance", "Easy swim");
+        addRaceSlot(out, "Bike", raceDow - 4, hours * 0.30, "tempo", "Race-pace bike");
+        addRaceSlot(out, "Run", raceDow - 3, hours * 0.20, "tempo", "Race-pace run");
+        addRaceSlot(out, "Swim", raceDow - 2, Math.min(hours * 0.15, 0.5), "endurance", "Easy swim");
+        addRaceSlot(out, "Bike", raceDow - 1, MIN_SESSION_H, "endurance", "Pre-race spin");
+        return out;
+    }
+
+    private static void addRaceSlot(List<Slot> out, String sport, int dow, double hours,
+                                    String intensity, String title) {
+        if (dow >= 0) {
+            out.add(new Slot(sport, dow, Math.min(hours, 1.0), intensity, title));
         }
-        return workouts;
+    }
+
+    private static Map<String, Object> workout(Slot s, LocalDate date, Map<String, Object> profile) {
+        int durS = (int) (Math.max(s.hours(), MIN_SESSION_H) * 3600);
+        List<Segment> segments = segments(s.sport(), s.intensity(), durS);
+        Map<String, Object> wo = new LinkedHashMap<>();
+        wo.put("date", date.toString());
+        wo.put("sport", s.sport());
+        wo.put("title", s.title());
+        wo.put("description", describe(s.title(), s.intensity(), profile));
+        wo.put("intensity", s.intensity());
+        wo.put("duration_s", durS);
+        wo.put("distance_m", distance(s.sport(), segments, profile));
+        wo.put("planned_tss", plannedTss(s.sport(), segments));
+        List<Map<String, Object>> steps = new ArrayList<>();
+        for (Segment g : segments) {
+            steps.add(step(g.type(), g.durationS(), target(s.sport(), g.intensity(), profile)));
+        }
+        wo.put("steps", steps);
+        return wo;
     }
 
     private static String describe(String title, String intensity, Map<String, Object> profile) {
@@ -187,67 +248,107 @@ public final class PlanTemplate {
         };
     }
 
-    private record StepsResult(List<Map<String, Object>> steps, Double distance) {}
+    /** One step before targets are attached; null intensity = rest. */
+    private record Segment(String type, int durationS, String intensity) {}
 
-    private static StepsResult buildSteps(String sport, String intensity, int durS, Map<String, Object> profile) {
+    /** Repeats for one hard intensity: rep and recovery length, and the most
+     * time at that intensity one session may hold. */
+    private record Repeats(int workS, int recoverS, int maxWorkS) {}
+
+    private static Repeats repeats(String sport, String intensity) {
+        boolean bike = "Bike".equals(sport);
+        return switch (intensity) {
+            case "tempo" -> bike ? new Repeats(900, 300, 3600) : new Repeats(600, 120, 2400);
+            case "threshold" -> bike ? new Repeats(600, 300, 2400) : new Repeats(480, 120, 1920);
+            default -> null;
+        };
+    }
+
+    private static List<Segment> segments(String sport, String intensity, int durS) {
         int warm = (int) (durS * 0.15);
         int cool = (int) (durS * 0.10);
         int main = durS - warm - cool;
+        List<Segment> out = new ArrayList<>();
+        out.add(new Segment("warmup", warm, "endurance"));
 
-        if ("Bike".equals(sport)) {
-            Double ftp = dblFromProfile(profile, "ftp");
-            Map<String, Object> target, easy;
-            if (ftp != null && ftp != 0.0) {
-                target = rangeTarget("power", BIKE_PCT_FTP.get(intensity), ftp, "W");
-                easy = rangeTarget("power", BIKE_PCT_FTP.get("endurance"), ftp, "W");
-            } else {
-                target = hrTarget(intensity, profile);
-                easy = hrTarget("endurance", profile);
+        Repeats r = "Swim".equals(sport) ? null : repeats(sport, intensity);
+        if (r != null) {
+            int n = Math.min(main / (r.workS() + r.recoverS()), r.maxWorkS() / r.workS());
+            int left = main;
+            if (n == 0) {
+                int work = Math.min(main, r.workS());
+                out.add(new Segment("steady", work, intensity));
+                left -= work;
             }
-            return new StepsResult(steps(warm, main, cool, easy, target), null);
-        }
-
-        if ("Run".equals(sport)) {
-            Double thr = dblFromProfile(profile, "threshold_pace_run");
-            Map<String, Object> target, easy;
-            if (thr != null && thr != 0.0) {
-                target = rangeTarget("pace", RUN_PACE_FACTOR.get(intensity), thr, "sec_per_km");
-                easy = rangeTarget("pace", RUN_PACE_FACTOR.get("endurance"), thr, "sec_per_km");
-            } else {
-                target = hrTarget(intensity, profile);
-                easy = hrTarget("endurance", profile);
+            for (int i = 0; i < n; i++) {
+                out.add(new Segment("steady", r.workS(), intensity));
+                out.add(new Segment("recovery", r.recoverS(), "recovery"));
+                left -= r.workS() + r.recoverS();
             }
-            return new StepsResult(steps(warm, main, cool, easy, target), estDistanceRun(durS, thr, intensity));
+            if (left >= 300) {
+                out.add(new Segment("steady", left, "endurance"));
+            } else {
+                cool += left;
+            }
+        } else {
+            // A 0-second rest step would export as an open (never-ending) FIT step.
+            int rest = "Swim".equals(sport) ? (int) (main * SWIM_REST_FRACTION) : 0;
+            out.add(new Segment("steady", main - rest, intensity));
+            if (rest > 0) {
+                out.add(new Segment("rest", rest, null));
+            }
         }
-
-        // Swim — model rest so prescribed distance reflects metres actually swum
-        // (bean gy48). The main set is split into work + a rest interval; the
-        // distance estimate counts warmup/cooldown at easy pace, the work at
-        // target pace, and excludes the rest.
-        Double css = dblFromProfile(profile, "css_swim");
-        Map<String, Object> target = rangeTarget("pace", SWIM_PACE_FACTOR.get(intensity), css, "sec_per_100m");
-        Map<String, Object> easy = rangeTarget("pace", SWIM_PACE_FACTOR.get("endurance"), css, "sec_per_100m");
-        int mainRest = (int) (main * SWIM_REST_FRACTION);
-        int mainWork = main - mainRest;
-        // Guard: a 0-second rest step would export as an OPEN (never-ending) FIT
-        // step. mainRest is only 0 for an implausibly short swim (<~9 s), but the
-        // failure mode is bad enough to fall back to the plain 3-step structure.
-        List<Map<String, Object>> swimSteps = mainRest > 0
-                ? List.of(
-                        step("warmup", warm, easy),
-                        step("steady", mainWork, target),
-                        step("rest", mainRest, openTarget()),
-                        step("cooldown", cool, easy))
-                : steps(warm, mainWork, cool, easy, target);
-        return new StepsResult(swimSteps, estDistanceSwim(warm, mainWork, cool, css, intensity));
+        out.add(new Segment("cooldown", cool, "endurance"));
+        return out;
     }
 
-    private static List<Map<String, Object>> steps(int warm, int main, int cool,
-                                                   Map<String, Object> easy, Map<String, Object> target) {
-        return List.of(
-                step("warmup", warm, easy),
-                step("steady", main, target),
-                step("cooldown", cool, easy));
+    private static Map<String, Object> target(String sport, String intensity, Map<String, Object> profile) {
+        if (intensity == null) {
+            return openTarget();
+        }
+        if ("Swim".equals(sport)) {
+            return rangeTarget("pace", SWIM_PACE_FACTOR.get(intensity), dblFromProfile(profile, "css_swim"), "sec_per_100m");
+        }
+        boolean bike = "Bike".equals(sport);
+        Double base = dblFromProfile(profile, bike ? "ftp" : "threshold_pace_run");
+        if (base == null || base == 0.0) {
+            return hrTarget(intensity, profile);
+        }
+        return bike ? rangeTarget("power", BIKE_PCT_FTP.get(intensity), base, "W")
+                : rangeTarget("pace", RUN_PACE_FACTOR.get(intensity), base, "sec_per_km");
+    }
+
+    /** Load of the steps as prescribed, so easy minutes are not billed as hard. */
+    private static double plannedTss(String sport, List<Segment> segments) {
+        double tss = 0;
+        for (Segment g : segments) {
+            if (g.intensity() != null) {
+                tss += g.durationS() / 3600.0
+                        * Math.pow(ifFor(g.intensity()), Metrics.tssExponent(sport)) * 100;
+            }
+        }
+        return Py.round(tss, 1);
+    }
+
+    /** Metres covered by the steps at target pace, rest excluded; null without a
+     * threshold pace, and for the bike. */
+    private static Double distance(String sport, List<Segment> segments, Map<String, Object> profile) {
+        if ("Bike".equals(sport)) {
+            return null;
+        }
+        boolean swim = "Swim".equals(sport);
+        Double base = dblFromProfile(profile, swim ? "css_swim" : "threshold_pace_run");
+        if (base == null || base == 0.0) {
+            return null;
+        }
+        double metres = 0;
+        for (Segment g : segments) {
+            if (g.intensity() != null) {
+                double pace = base * mid((swim ? SWIM_PACE_FACTOR : RUN_PACE_FACTOR).get(g.intensity()));
+                metres += g.durationS() / pace * (swim ? 100 : 1000);
+            }
+        }
+        return (double) Py.roundInt(metres);
     }
 
     private static Map<String, Object> step(String type, int durationS, Map<String, Object> target) {
@@ -291,27 +392,6 @@ public final class PlanTemplate {
         t.put("low", Math.min(lo, hi));
         t.put("high", Math.max(lo, hi));
         return t;
-    }
-
-    private static Double estDistanceRun(int durS, Double thrPace, String intensity) {
-        if (thrPace == null || thrPace == 0.0) {
-            return null;
-        }
-        double pace = thrPace * mid(RUN_PACE_FACTOR.get(intensity));
-        return (double) Py.roundInt(durS / pace * 1000);
-    }
-
-    /** Metres actually swum: warmup/cooldown at easy (endurance) pace, the work
-     * set at the target pace, rest excluded. Pace is sec/100m, so metres =
-     * seconds / pace * 100. */
-    private static Double estDistanceSwim(int warmS, int workS, int coolS, Double css, String intensity) {
-        if (css == null || css == 0.0) {
-            return null;
-        }
-        double easyPace = css * mid(SWIM_PACE_FACTOR.get("endurance"));
-        double workPace = css * mid(SWIM_PACE_FACTOR.get(intensity));
-        double metres = (warmS + coolS) / easyPace * 100 + workS / workPace * 100;
-        return (double) Py.roundInt(metres);
     }
 
     private static double mid(double[] f) {

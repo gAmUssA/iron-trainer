@@ -1,6 +1,7 @@
 package io.gamov.irontrainer.dashboards;
 
 import io.gamov.irontrainer.activity.Activity;
+import io.gamov.irontrainer.metrics.Metrics;
 import io.gamov.irontrainer.metrics.Metrics.Thresholds;
 import io.gamov.irontrainer.util.Iso;
 import io.gamov.irontrainer.util.Py;
@@ -11,8 +12,8 @@ import java.util.List;
 import java.util.Map;
 
 /** Race-readiness projection — port of dashboards.race_readiness: estimate race
- * splits at current fitness (swim ~ CSS·1.06, bike ~ recent long-ride speed,
- * run ~ threshold pace·1.10) and compare cumulative times to the cut-offs. */
+ * splits at current fitness (swim and run from threshold pace, bike from recent
+ * outdoor long-ride speed) and compare cumulative times to the cut-offs. */
 public final class RaceReadiness {
 
     private RaceReadiness() {}
@@ -32,6 +33,12 @@ public final class RaceReadiness {
      * direction: a rider who surges over a hilly course has VI > 1, making the
      * true average lower than this and the projection optimistic. */
     private static final Map<String, Double> RACE_IF = Map.of("70.3", 0.78, "140.6", 0.70);
+
+    /** Race effort against threshold pace: a full is swum and run easier than a 70.3. */
+    private record PaceFactors(double swim, double run) {}
+
+    private static final Map<String, PaceFactors> PACE_FACTORS = Map.of(
+            "70.3", new PaceFactors(1.06, 1.10), "140.6", new PaceFactors(1.10, 1.20));
 
     /** Ceiling on the intensity correction. The cube-root scaling is only sound
      * while race power is near the observed range; a projection claiming you'll
@@ -76,7 +83,9 @@ public final class RaceReadiness {
         int np = 0;
         for (Activity a : activities) {
             LocalDate d = Iso.parseDate(a.startDate);   // dashboards._day
-            if (d == null || d.isBefore(cutoff) || !"Bike".equals(a.sport)) {
+            // Indoor speed comes from a simulator, not from this rider on a road.
+            boolean indoor = a.indoor != null && a.indoor != 0;
+            if (d == null || d.isBefore(cutoff) || !"Bike".equals(a.sport) || indoor) {
                 continue;
             }
             int moving = a.movingTime != null ? a.movingTime : 0;
@@ -94,7 +103,7 @@ public final class RaceReadiness {
             // Coasting dilutes avg_speed and avg_power alike, so they stay a
             // consistent pair.
             Double p = a.avgPower;
-            if (Py.truthy(p)) {
+            if (Py.truthy(p) && Metrics.measuredPower(a.hasPowerMeter)) {
                 powSpeedSum += a.avgSpeed;
                 powSum += p;
                 np++;
@@ -149,9 +158,11 @@ public final class RaceReadiness {
         Map<String, Integer> d = LEG_DISTANCES.getOrDefault(
                 String.valueOf(distance), LEG_DISTANCES.get("70.3"));
 
+        PaceFactors factors = PACE_FACTORS.getOrDefault(String.valueOf(distance), PACE_FACTORS.get("70.3"));
+
         Double swimS = null;
         if (Py.truthy(th.cssSwim())) {
-            double swimPace = th.cssSwim() * 1.06;             // sec/100m at race effort
+            double swimPace = th.cssSwim() * factors.swim();
             swimS = d.get("swim") / 100.0 * swimPace;
             legs.put("swim", leg(swimS));
         } else {
@@ -173,7 +184,7 @@ public final class RaceReadiness {
 
         Double runS = null;
         if (Py.truthy(th.thresholdPaceRun())) {
-            double runPace = th.thresholdPaceRun() * 1.10;     // sec/km off the bike
+            double runPace = th.thresholdPaceRun() * factors.run();
             runS = d.get("run") / 1000.0 * runPace;
             legs.put("run", leg(runS));
         } else {

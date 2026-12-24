@@ -60,6 +60,8 @@ public class Activity extends PanacheEntityBase {
 
     @Column(name = "has_power_meter")
     public Integer hasPowerMeter;
+    /** 1 = trainer or virtual ride; null = stored before V14 and not recognised. */
+    public Integer indoor;
 
     @Column(name = "primary_id")
     public Long primaryId;

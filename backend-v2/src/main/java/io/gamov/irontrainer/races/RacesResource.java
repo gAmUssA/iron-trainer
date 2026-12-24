@@ -13,6 +13,7 @@ import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.QueryParam;
 import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -116,6 +117,11 @@ public class RacesResource {
             // FastAPI: `if not (name and race_date)` — both must be truthy.
             if (name == null || name.isEmpty() || raceDate == null || raceDate.isEmpty()) {
                 throw new BadRequestException("Custom race needs name and date");
+            }
+            try {
+                LocalDate.parse(raceDate);
+            } catch (DateTimeParseException e) {
+                throw new BadRequestException("Race date must be a real date written as YYYY-MM-DD");
             }
             String distance = sel != null ? sel.distance : null;
             a.raceId = null;

@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -29,7 +29,7 @@ class ReadinessTest {
             Map<String, Object> r = new HashMap<>();
             r.put("date", TODAY.minusDays(ago).toString());
             r.put("tss", daily.getOrDefault(ago, 0.0));
-            r.put("ctl", 50.0); r.put("atl", 50.0); r.put("tsb", tsb);
+            r.put("ctl", 50.0); r.put("atl", 50.0 - tsb); r.put("tsb", 0.0);
             out.add(r);
         }
         return out;
@@ -204,20 +204,28 @@ class ReadinessTest {
         assertTrue(reasons(out).get(0).contains("key session"));
     }
 
+    private static Map<String, Object> withLastRowDaysAgo(int ago) {
+        List<Map<String, Object>> series = flat(400, 0.0, 42);
+        return Readiness.compute(series.subList(0, 43 - ago), List.of(), TODAY);
+    }
+
     @Test
-    void staleTsbCannotVetoTheCall() {
-        // A series that stopped updating 18 days ago (lapsed sync) must not
-        // produce a phantom deep-fatigue call off its last stored TSB of -30.
-        Map<Integer, Double> daily = new HashMap<>();
-        for (int a = 19; a <= 42; a++) daily.put(a, 400.0 / 7);
-        String cutoff = TODAY.minusDays(18).toString();
-        List<Map<String, Object>> series = new ArrayList<>();
-        for (Map<String, Object> r : rows(daily, -30.0, 42)) {
-            if (((String) r.get("date")).compareTo(cutoff) < 0) series.add(r);
-        }
+    void missingDaysAreUnknownNotRest() {
+        assertEquals("ok", withLastRowDaysAgo(2).get("status"));
+        Map<String, Object> stale = withLastRowDaysAgo(3);
+        assertEquals("insufficient_data", stale.get("status"));
+        assertNull(stale.get("call"));
+        assertEquals(2, stale.get("stale_days"));
+    }
+
+    @Test
+    void formCountsYesterdaysWorkout() {
+        // The stored TSB (0) is the form before yesterday; a hard day took it to -30.
+        List<Map<String, Object>> series = flat(400, 0.0, 42);
+        series.get(41).put("atl", 80.0);
         Map<String, Object> out = Readiness.compute(series, List.of(), TODAY);
-        assertEquals("ok", out.get("status"));
-        assertEquals("hard", out.get("call")); // acwr ~0 and TSB too stale to trust
+        assertEquals("easy", out.get("call"));
+        assertTrue(reasons(out).get(0).contains("-30"), reasons(out).toString());
     }
 
     @Test
@@ -245,29 +253,19 @@ class ReadinessTest {
     }
 
     @Test
-    void defaultTodayIsResolvedFromUtcClock() {
-        // The null-today default must resolve "today" via a UTC clock so it
-        // matches FastAPI (readiness._utcnow), regardless of container tz —
-        // otherwise the two backends could disagree on the call near midnight.
-        assertEquals(ZoneOffset.UTC, Readiness.clock.getZone(),
-                "readiness default clock must be UTC");
+    void defaultTodayUsesTheServerTimezone() {
+        assertEquals(ZoneId.systemDefault(), Readiness.clock.getZone());
         Clock saved = Readiness.clock;
         try {
-            // Freeze to 2026-07-16T02:30Z (22:30 Jul-15 in New York). A steady
-            // series ending 2026-07-15 is valid history only if "today" resolves
-            // to the 16th via the UTC clock, not LocalDate.now() in another zone.
-            Readiness.clock = Clock.fixed(Instant.parse("2026-07-16T02:30:00Z"), ZoneOffset.UTC);
-            LocalDate anchor = LocalDate.of(2026, 7, 16);
-            List<Map<String, Object>> rows = new ArrayList<>();
-            for (int ago = 42; ago >= 1; ago--) {
-                Map<String, Object> r = new HashMap<>();
-                r.put("date", anchor.minusDays(ago).toString());
-                r.put("tss", 400.0 / 7); r.put("ctl", 50.0);
-                r.put("atl", 50.0); r.put("tsb", 0.0);
-                rows.add(r);
-            }
-            Map<String, Object> out = Readiness.compute(rows, List.of(), null);
-            assertEquals("ok", out.get("status"));
+            // 02:30 UTC on the 15th is still the 14th in New York, so a row dated
+            // the 14th is today's and must stay out of the call.
+            Readiness.clock = Clock.fixed(Instant.parse("2026-07-15T02:30:00Z"), ZoneId.of("America/New_York"));
+            List<Map<String, Object>> series = new ArrayList<>(flat(400, 0.0, 42));
+            Map<String, Object> today = new HashMap<>(series.get(41));
+            today.put("date", TODAY.toString());
+            today.put("tss", 500.0);
+            series.add(today);
+            assertEquals(1.0, Readiness.compute(series, List.of(), null).get("acwr"));
         } finally {
             Readiness.clock = saved;
         }

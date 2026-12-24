@@ -6,9 +6,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Deterministic safety validator — faithful port of app/planning/validator.py.
- * Clamps unsafe ramps, enforces recovery cadence + a 2-week taper, caps absolute
- * volume, and returns the corrected season plus human-readable adjustments. The
+/** Deterministic safety validator (rules: ADR 0070).
+ * Clamps unsafe ramps, enforces recovery cadence + a 2-week taper, caps volume
+ * at a multiple of the athlete's own target, and returns the corrected season plus human-readable adjustments. The
  * adjustment strings are byte-parity (they surface as the response `adjustments`).
  * Pure; no I/O. */
 public final class PlanValidator {
@@ -68,6 +68,12 @@ public final class PlanValidator {
             }
         }
 
+        double ceiling = ABS_MAX_WEEK_HOURS;
+        if (season.get("base_weekly_hours") instanceof Number base && base.doubleValue() > 0) {
+            ceiling = Math.min(ceiling, PlanTemplate.PEAK_FACTOR
+                    * Math.max(base.doubleValue(), PlanTemplate.MIN_BASE_HOURS));
+        }
+
         // 3) Ramp cap + recovery/taper scaling + absolute bounds.
         Double prevBuildHours = null;
         for (int i = 0; i < n; i++) {
@@ -103,9 +109,9 @@ public final class PlanValidator {
                 }
             }
 
-            if (hours > ABS_MAX_WEEK_HOURS) {
-                notes.add("Week " + (i + 1) + ": clamped to " + Py.f1(ABS_MAX_WEEK_HOURS) + "h ceiling.");
-                hours = ABS_MAX_WEEK_HOURS;
+            if (hours > ceiling + 0.05) {
+                notes.add("Week " + (i + 1) + ": clamped to " + Py.f1(ceiling) + "h ceiling.");
+                hours = ceiling;
             }
             if (hours < MIN_WEEK_HOURS) {
                 hours = MIN_WEEK_HOURS;
@@ -113,6 +119,7 @@ public final class PlanValidator {
 
             double rounded = Py.round(hours, 1);
             w.put("target_hours", rounded);
+            w.put("target_tss", Py.round(rounded * 60, 0));
             if (!isTaper && !isRecovery) {
                 prevBuildHours = rounded;
             }
@@ -138,15 +145,47 @@ public final class PlanValidator {
             if (dur > capH * 3600) {
                 notes.add(c.get("date") + " " + c.get("sport") + ": capped to " + capH
                         + "h (was " + Py.f1(dur / 3600) + "h).");
-                c.put("duration_s", (int) (capH * 3600));
+                scale(c, capH * 3600 / dur);
             }
             fixed.add(c);
         }
         return new WeekResult(fixed, notes);
     }
 
-    // ABS_MAX_WEEK_HOURS clamp note formats "16.0" via f-string on a float 16.0.
-    // MIN clamp note: Python's clamp-up has no note (silent), matching here.
+    /** Shorten a workout as a whole: duration, steps, load and distance together. */
+    @SuppressWarnings("unchecked")
+    private static void scale(Map<String, Object> w, double factor) {
+        w.put("duration_s", (int) Math.round(((Number) w.get("duration_s")).doubleValue() * factor));
+        if (w.get("planned_tss") instanceof Number tss) {
+            w.put("planned_tss", Py.round(tss.doubleValue() * factor, 1));
+        }
+        if (w.get("distance_m") instanceof Number m) {
+            w.put("distance_m", (double) Py.roundInt(m.doubleValue() * factor));
+        }
+        if (w.get("steps") instanceof List<?> steps) {
+            List<Map<String, Object>> scaled = new ArrayList<>();
+            for (Object o : steps) {
+                Map<String, Object> step = new LinkedHashMap<>((Map<String, Object>) o);
+                if (step.get("duration_s") instanceof Number d && d.doubleValue() > 0) {
+                    step.put("duration_s", Math.max(1, (int) Math.round(d.doubleValue() * factor)));
+                }
+                scaled.add(step);
+            }
+            w.put("steps", scaled);
+        }
+    }
+
+    /** Make the week's totals state what its sessions add up to. */
+    static void setTotals(Map<String, Object> week, List<Map<String, Object>> workouts) {
+        double seconds = 0;
+        double tss = 0;
+        for (Map<String, Object> w : workouts) {
+            seconds += w.get("duration_s") instanceof Number d ? d.doubleValue() : 0;
+            tss += w.get("planned_tss") instanceof Number t ? t.doubleValue() : 0;
+        }
+        week.put("target_hours", Py.round(seconds / 3600, 1));
+        week.put("target_tss", Py.round(tss, 0));
+    }
 
     private static boolean truthy(Object v) {
         return v instanceof Boolean b && b;

@@ -79,4 +79,12 @@ class RacesResourceTest {
         r.distance = "70.3";
         r.persist();
     }
+
+    @Test
+    void customRaceNeedsARealDate() {
+        for (String bad : new String[] {"2027-02-30", "20/06/2027", "soon"}) {
+            given().contentType("application/json").body("{\"name\":\"X\",\"date\":\"" + bad + "\"}")
+                    .when().put("/api/athlete/race").then().statusCode(400);
+        }
+    }
 }

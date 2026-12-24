@@ -1,6 +1,7 @@
 package io.gamov.irontrainer.athlete;
 
 import io.gamov.irontrainer.activity.Activity;
+import io.gamov.irontrainer.metrics.Metrics;
 import io.gamov.irontrainer.metrics.MetricsWrite;
 import io.gamov.irontrainer.util.Iso;
 import io.gamov.irontrainer.util.Py;
@@ -34,8 +35,10 @@ public final class Analysis {
         LocalDate thCutoff = today.minusDays(thresholdWindowDays);
         LocalDate avCutoff = today.minusDays(availabilityWindowDays);
 
-        double bestNp = 0.0;                 // bike normalized power, sustained efforts
+        double bestNp = 0.0;                 // the ride behind the best FTP estimate
+        double bestFtp = 0.0;
         Double fastestRunPace = null;        // sec/km (smaller is faster)
+        Double thresholdRun = null;
         Double fastestSwimPace = null;       // sec/100m
         int bestThresholdHr = 0;
         int observedMaxHr = 0;
@@ -61,14 +64,24 @@ public final class Analysis {
             if ("Bike".equals(sport) && sustained) {
                 Double np = (a.weightedPower != null && a.weightedPower != 0.0)
                         ? a.weightedPower : a.avgPower;                  // weighted_power or avg_power
-                if (np != null && np != 0.0) bestNp = Math.max(bestNp, np);
+                if (np != null && np != 0.0 && Metrics.measuredPower(a.hasPowerMeter)) {
+                    double estimate = np * hourFactor(moving, 0.95);
+                    if (estimate > bestFtp) {
+                        bestFtp = estimate;
+                        bestNp = np;
+                    }
+                }
                 if (avgHr != null && avgHr != 0.0) {
                     bestThresholdHr = Math.max(bestThresholdHr, (int) avgHr.doubleValue());
                 }
             }
             if ("Run".equals(sport) && sustained && distance > 0) {
                 double pace = moving / (distance / 1000.0);             // sec/km
-                if (fastestRunPace == null || pace < fastestRunPace) fastestRunPace = pace;
+                double estimate = pace * hourFactor(moving, 1.04);
+                if (thresholdRun == null || estimate < thresholdRun) {
+                    thresholdRun = estimate;
+                    fastestRunPace = pace;
+                }
                 if (avgHr != null && avgHr != 0.0) {
                     bestThresholdHr = Math.max(bestThresholdHr, (int) avgHr.doubleValue());
                 }
@@ -87,14 +100,14 @@ public final class Analysis {
                 thresholdPaceRun = null, cssSwim = null, weeklyHoursTarget = null;
 
         if (bestNp > 0) {
-            ftp = Py.round(bestNp * 0.95, 0);                           // ~95% of best sustained NP
-            basis.put("ftp", "95% of best sustained bike NP (" + Py.f0(bestNp)
-                    + "W) in last 12 weeks");
+            ftp = Py.round(bestFtp, 0);
+            basis.put("ftp", Py.f0(bestFtp / bestNp * 100) + "% of a sustained ride at "
+                    + Py.f0(bestNp) + "W in the last 12 weeks");
         }
         if (fastestRunPace != null && fastestRunPace != 0.0) {
-            thresholdPaceRun = Py.round(fastestRunPace * 1.04, 0);      // true threshold ~4% slower
-            basis.put("threshold_pace_run", "fastest sustained run pace ("
-                    + fmtPaceKm(fastestRunPace) + ") +4%");
+            thresholdPaceRun = Py.round(thresholdRun, 0);
+            basis.put("threshold_pace_run", "sustained run at " + fmtPaceKm(fastestRunPace)
+                    + ", adjusted to one-hour pace");
         }
         if (fastestSwimPace != null && fastestSwimPace != 0.0) {
             cssSwim = Py.round(fastestSwimPace, 0);
@@ -126,6 +139,13 @@ public final class Analysis {
         out.put("weekly_hours_target", weeklyHoursTarget);
         out.put("basis", basis);
         return out;
+    }
+
+    /** Turns a whole-session average into a one-hour value: the full correction at
+     * 20 minutes, none from 60 minutes on, because threshold is one-hour effort. */
+    private static double hourFactor(double seconds, double at20Minutes) {
+        double share = Math.max(0, Math.min(1, (3600 - seconds) / 2400));
+        return 1 + (at20Minutes - 1) * share;
     }
 
     /** seed_profile_if_empty: infer + persist thresholds ONLY when the athlete

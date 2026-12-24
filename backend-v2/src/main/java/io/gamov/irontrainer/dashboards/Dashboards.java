@@ -1,6 +1,7 @@
 package io.gamov.irontrainer.dashboards;
 
 import io.gamov.irontrainer.activity.Activity;
+import io.gamov.irontrainer.metrics.Metrics;
 import io.gamov.irontrainer.util.Iso;
 import io.gamov.irontrainer.util.Params;
 import io.gamov.irontrainer.util.Py;
@@ -96,7 +97,7 @@ public final class Dashboards {
             String iso = d.toString();
             if ("Bike".equals(sport)) {
                 Double power = Py.truthy(a.weightedPower) ? a.weightedPower : a.avgPower;
-                if (Py.truthy(power)) {
+                if (Py.truthy(power) && Metrics.measuredPower(a.hasPowerMeter)) {
                     Map<String, Object> p = new LinkedHashMap<>();
                     p.put("date", iso);
                     p.put("power", Py.round(power, 0));

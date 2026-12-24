@@ -1,6 +1,7 @@
 package io.gamov.irontrainer.plan;
 
 import io.gamov.irontrainer.athlete.Athlete;
+import io.gamov.irontrainer.dashboards.Insights;
 import io.gamov.irontrainer.util.PyJson;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -60,7 +61,7 @@ public class PlanTargets {
                 if (ws.compareTo(currentWeekStart) <= 0) {
                     continue;
                 }
-                List<Map<String, Object>> workouts = PlanTemplate.expandWeek(week, profile);
+                List<Map<String, Object>> workouts = PlanTemplate.expandWeek(week, profile, Insights.day(plan.raceDate));
                 workouts = PlanValidator.capWeekWorkouts(workouts).workouts();
                 PlanResource.applyFueling(workouts, bw, gc, sr);
                 String weekEnd = LocalDate.parse(ws).plusDays(6).toString();
