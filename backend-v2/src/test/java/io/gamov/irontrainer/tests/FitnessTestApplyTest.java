@@ -5,8 +5,8 @@ import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import io.gamov.irontrainer.athlete.Athlete;
 import io.gamov.irontrainer.plan.Plan;
 import io.gamov.irontrainer.plan.PlannedWorkout;
@@ -114,7 +114,7 @@ class FitnessTestApplyTest {
             for (PlannedWorkout w : ws) {
                 for (JsonNode step : new ObjectMapper().readTree(w.structureJson)) {
                     JsonNode t = step.path("target");
-                    if ("power".equals(t.path("type").asText()) && t.path("high").isNumber()) {
+                    if ("power".equals(t.path("type").asString("")) && t.path("high").isNumber()) {
                         high = Math.max(high, t.path("high").asInt());
                     }
                 }

@@ -14,8 +14,9 @@ RUN npm run build
 
 # Stage 2: GraalVM (Mandrel) native build. Inject the SPA into static resources
 # (served at "/" + bundled into the native image) before packaging.
-# PINNED by DIGEST (bean 42u0): this is jdk-25 — the exact Mandrel image
-# Quarkus 3.40.2.1's container-build resolves to (:jdk-25), so Railway builds with the
+# PINNED by DIGEST (bean 42u0): this is jdk-25 on UBI 9. Quarkus 4
+# defaults to the UBI 10 image, whose newer glibc would not run on the UBI 9 runtime
+# below, so both stay on UBI 9 (ADR 0072). Railway builds with the
 # SAME toolchain CI validates (see .github/workflows/backend-v2.yml). A floating tag
 # silently rolled once and broke the Railway native build while CI stayed green — a
 # digest can't. Bump this DELIBERATELY when upgrading Quarkus (re-resolve :jdk-NN).
