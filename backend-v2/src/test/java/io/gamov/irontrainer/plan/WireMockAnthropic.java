@@ -1,0 +1,45 @@
+package io.gamov.irontrainer.plan;
+
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
+import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
+
+import com.github.tomakehurst.wiremock.WireMockServer;
+import io.quarkus.test.common.QuarkusTestResourceLifecycleManager;
+import java.util.Map;
+
+/** Stands in for an alternative Anthropic-compatible host, configured only through
+ * the operator-facing ANTHROPIC_* variables. */
+public class WireMockAnthropic implements QuarkusTestResourceLifecycleManager {
+
+    static final String KEY = "alt-host-key";
+    static final String MODEL = "alt-model";
+
+    static WireMockServer wm;
+
+    static void stubSeason() {
+        wm.stubFor(post(urlPathEqualTo("/v1/messages")).willReturn(aResponse()
+                .withHeader("Content-Type", "application/json")
+                .withBody("{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"" + MODEL + "\","
+                        + "\"content\":[{\"type\":\"text\",\"text\":\"{\\\"summary\\\":\\\"from alt host\\\",\\\"weeks\\\":[]}\"}],"
+                        + "\"stop_reason\":\"end_turn\",\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}")));
+    }
+
+    @Override
+    public Map<String, String> start() {
+        wm = new WireMockServer(options().dynamicPort());
+        wm.start();
+        return Map.of(
+                "ANTHROPIC_BASE_URL", wm.baseUrl(),
+                "ANTHROPIC_MODEL", MODEL,
+                "quarkus.langchain4j.anthropic.api-key", KEY);
+    }
+
+    @Override
+    public void stop() {
+        if (wm != null) {
+            wm.stop();
+        }
+    }
+}

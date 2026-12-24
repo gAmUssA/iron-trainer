@@ -60,6 +60,23 @@ ANTHROPIC_API_KEY=sk-ant-...
 This is a paid API. Without it the app uses its deterministic planner, which produces a
 complete, valid plan — you are not missing the app's core function.
 
+To use another host that speaks the Anthropic Messages API (a gateway, a proxy or a
+compatible provider), add either or both of these:
+
+```
+ANTHROPIC_BASE_URL=https://llm.example.com
+ANTHROPIC_MODEL=the-model-id-that-host-expects
+```
+
+- Give the host root only, without `/v1` or a trailing slash. The app calls
+  `<ANTHROPIC_BASE_URL>/v1/messages`.
+- `ANTHROPIC_API_KEY` is still required. It is sent to that host in the `x-api-key` header,
+  so use the key that host issued, not your Anthropic key.
+- Leave out a variable you don't need. Do not set it to an empty value.
+- If the host can't be reached or returns an error, the app falls back to the deterministic
+  planner and logs `LLM unavailable` with the reason.
+- That host receives the training data described in the privacy page's AI section.
+
 ## Your data
 
 It lives in a Docker volume called `iron-data`, not in a file you can see.
