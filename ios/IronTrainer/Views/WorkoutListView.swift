@@ -5,6 +5,7 @@ import SwiftUI
 struct WorkoutListView: View {
     @EnvironmentObject private var model: ImportModel
     let workouts: [ItwWorkout]
+    @State var day: String
     @State private var working = false
 
     var body: some View {
@@ -20,19 +21,17 @@ struct WorkoutListView: View {
                     Text("Tap a workout to pick a date, or schedule the next 7 days below.")
                 }
             }
-            .onAppear {
-                // Land on today's session (or the next upcoming one) instead of
-                // the top of a 70-workout plan. Chronological min (not first
-                // array hit) so ordering quirks can't send us to the wrong row,
-                // and deferred a runloop so List has laid out before we scroll.
-                let today = TodayView.isoDay(.now)
-                let target = workouts.enumerated()
-                    .filter { ($0.element.date ?? "") >= today }
-                    .min { ($0.element.date ?? "") < ($1.element.date ?? "") }
-                guard let idx = target?.offset, idx > 0 else { return }
-                DispatchQueue.main.async {
-                    withAnimation(nil) { proxy.scrollTo(idx, anchor: .top) }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                WeekStrip(workouts: workouts, selected: day) {
+                    day = $0
+                    scroll(proxy)
                 }
+                .padding(8)
+                .background(.bar)
+            }
+            .onAppear {
+                // Deferred a runloop so List has laid out before we scroll.
+                DispatchQueue.main.async { scroll(proxy) }
             }
         }
         .navigationTitle("Your plan")
@@ -49,6 +48,19 @@ struct WorkoutListView: View {
             .disabled(working)
             .padding()
         }
+    }
+
+    private func scroll(_ proxy: ScrollViewProxy) {
+        guard let row = Self.row(for: day, in: workouts) else { return }
+        proxy.scrollTo(row, anchor: .top)
+    }
+
+    /// The day's first session, else the next one, else the last. Compares dates because
+    /// the plan's order is not guaranteed.
+    static func row(for day: String, in workouts: [ItwWorkout]) -> Int? {
+        let dated = workouts.enumerated().filter { $0.element.date != nil }
+        return dated.filter { $0.element.date! >= day }.min { $0.element.date! < $1.element.date! }?.offset
+            ?? dated.max { $0.element.date! < $1.element.date! }?.offset
     }
 }
 

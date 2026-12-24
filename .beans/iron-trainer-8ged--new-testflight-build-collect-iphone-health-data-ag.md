@@ -35,3 +35,7 @@ The iPhone app is how sleep, HRV, resting heart rate, respiratory rate, wrist te
 - [ ] The admin Ingests view shows a `native` ingest with a large day count, then small ones
 - [ ] Next morning, without opening the app, last night's sleep has arrived (background delivery cannot be tested in the simulator)
 - [ ] Today loads the current plan, also in airplane mode
+
+## TestFlight build
+
+Build 0.1.0 (202612240103) was uploaded on 2026-12-24 and is ready for internal testing. It does not include the week strip. The device checks above are still open.
