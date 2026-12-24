@@ -9,12 +9,20 @@ enum SportStyle {
 
     static func color(for sport: String?) -> Color {
         switch sport {
-        case "Swim": return Color(red: 0.220, green: 0.741, blue: 0.973)   // #38bdf8
-        case "Bike", "Brick": return Color(red: 1.0, green: 0.706, blue: 0.329) // #ffb454
-        case "Run": return Color(red: 0.290, green: 0.871, blue: 0.502)    // #4ade80
-        case "Strength": return Color(red: 0.753, green: 0.518, blue: 0.988) // #c084fc
-        default: return Color(red: 0.607, green: 0.639, blue: 0.686)       // neutral slate
+        case "Swim": return adaptive(light: 0x0369A1, dark: 0x38BDF8)
+        case "Bike", "Brick": return adaptive(light: 0xA34A07, dark: 0xFFB454)
+        case "Run": return adaptive(light: 0x15803D, dark: 0x4ADE80)
+        case "Strength": return adaptive(light: 0x7E22CE, dark: 0xC084FC)
+        default: return adaptive(light: 0x5B6270, dark: 0x9BA3AF)
         }
+    }
+
+    private static func adaptive(light: Int, dark: Int) -> Color {
+        Color(uiColor: UIColor { traits in
+            let hex = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
+                           blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+        })
     }
 
     static func icon(for sport: String?) -> String {
