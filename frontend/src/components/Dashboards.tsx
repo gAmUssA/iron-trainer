@@ -158,7 +158,7 @@ export function MiniSpark({
               </linearGradient>
             </defs>
             <YAxis hide domain={["dataMin", "dataMax"]} reversed={invert} />
-            <Tooltip contentStyle={ch.tooltip} formatter={(v: number) => (fmt ? fmt(v) : v)} labelStyle={{ color: "var(--muted)" }} />
+            <Tooltip contentStyle={ch.tooltip} formatter={(v) => (fmt && typeof v === "number" ? fmt(v) : v)} labelStyle={{ color: "var(--muted)" }} />
             <Area dataKey="v" stroke={color} strokeWidth={1.8} fill={`url(#${id})`} dot={{ r: 1.6, fill: color }} />
           </AreaChart>
         </ResponsiveContainer>
