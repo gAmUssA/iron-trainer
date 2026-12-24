@@ -14,12 +14,12 @@ RUN npm run build
 
 # Stage 2: GraalVM (Mandrel) native build. Inject the SPA into static resources
 # (served at "/" + bundled into the native image) before packaging.
-# PINNED by DIGEST (bean 42u0): this is jdk-25.0.4 — the exact Mandrel image
-# Quarkus 3.37.3's container-build resolves to (:jdk-25), so Railway builds with the
+# PINNED by DIGEST (bean 42u0): this is jdk-25 — the exact Mandrel image
+# Quarkus 3.40.2.1's container-build resolves to (:jdk-25), so Railway builds with the
 # SAME toolchain CI validates (see .github/workflows/backend-v2.yml). A floating tag
 # silently rolled once and broke the Railway native build while CI stayed green — a
 # digest can't. Bump this DELIBERATELY when upgrading Quarkus (re-resolve :jdk-NN).
-FROM quay.io/quarkus/ubi9-quarkus-mandrel-builder-image@sha256:93bcce120e35460b44c57efe2586e1d913cbfe32ddb418f0a7375a86850b54f1 AS build
+FROM quay.io/quarkus/ubi9-quarkus-mandrel-builder-image@sha256:7467abce3f9600687d1da3ddb06d8989cfc417db6db2a410b49d605383ea60ec AS build
 USER root
 WORKDIR /app
 COPY backend-v2/pom.xml backend-v2/mvnw ./
@@ -31,7 +31,7 @@ RUN ./mvnw -B package -Dnative -DskipTests \
       -Dquarkus.native.native-image-xmx=5g
 
 # Stage 3: runtime = ubi9-minimal (has a shell for start.sh's DATABASE_URL split).
-FROM registry.access.redhat.com/ubi9/ubi-minimal:9.4
+FROM registry.access.redhat.com/ubi9/ubi-minimal:9.7
 WORKDIR /app
 COPY --from=build /app/target/*-runner /app/application
 COPY backend-v2/start.sh /start.sh
