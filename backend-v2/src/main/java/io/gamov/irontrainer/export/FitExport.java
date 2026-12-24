@@ -1,7 +1,7 @@
 package io.gamov.irontrainer.export;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.garmin.fit.BufferEncoder;
 import com.garmin.fit.DateTime;
 import com.garmin.fit.FileIdMesg;
@@ -63,7 +63,7 @@ public class FitExport {
     private WorkoutStepMesg step(int index, JsonNode s) {
         WorkoutStepMesg m = new WorkoutStepMesg();
         m.setMessageIndex(index);
-        m.setIntensity(switch (s.path("type").asText("")) {
+        m.setIntensity(switch (s.path("type").asString("")) {
             case "warmup" -> Intensity.WARMUP;
             case "cooldown" -> Intensity.COOLDOWN;
             case "recover", "recovery", "rest" -> Intensity.REST;
@@ -81,7 +81,7 @@ public class FitExport {
             m.setDurationType(WktStepDuration.OPEN);
         }
         JsonNode t = s.path("target");
-        String type = t.path("type").asText("");
+        String type = t.path("type").asString("");
         long low = t.path("low").asLong(0);
         long high = t.path("high").asLong(0);
         if (type.equals("power") && low > 0 && high > 0) {
