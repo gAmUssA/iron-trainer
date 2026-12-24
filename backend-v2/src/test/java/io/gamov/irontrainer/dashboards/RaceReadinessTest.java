@@ -71,6 +71,44 @@ class RaceReadinessTest {
         assertEquals(4200, cutoffs.get(0).get("limit_s"));   // Swim default 70*60
     }
 
+    private static Activity longRide(double speed, Integer indoor, Integer hasPowerMeter) {
+        Activity a = new Activity();
+        a.sport = "Bike";
+        a.startDate = LocalDate.now().minusDays(5) + "T08:00:00";
+        a.movingTime = 7200;
+        a.distance = speed * 7200;
+        a.avgSpeed = speed;
+        a.indoor = indoor;
+        a.hasPowerMeter = hasPowerMeter;
+        return a;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Object legSeconds(Map<String, Object> out, String leg) {
+        Map<String, Object> l = (Map<String, Object>) ((Map<String, Object>) out.get("legs")).get(leg);
+        return l == null ? null : l.get("seconds");
+    }
+
+    @Test
+    void indoorSpeedIsLeftOutOfTheBikeProjection() {
+        Thresholds th = new Thresholds(null, null, null, 300.0, 100.0);
+        Object outdoorOnly = legSeconds(RaceReadiness.raceReadiness(
+                List.of(longRide(8.0, 0, 1)), th, null, null, "70.3"), "bike");
+        Object withIndoor = legSeconds(RaceReadiness.raceReadiness(
+                List.of(longRide(8.0, null, 1), longRide(12.0, 1, 1)), th, null, null, "70.3"), "bike");
+        assertEquals(outdoorOnly, withIndoor);
+    }
+
+    @Test
+    void aFullIsPacedEasierThanAHalf() {
+        Thresholds th = new Thresholds(null, null, null, 300.0, 100.0);
+        Map<String, Object> half = RaceReadiness.raceReadiness(List.of(), th, null, null, "70.3");
+        Map<String, Object> full = RaceReadiness.raceReadiness(List.of(), th, null, null, "140.6");
+        double halfRun = ((Number) legSeconds(half, "run")).doubleValue();
+        double fullRun = ((Number) legSeconds(full, "run")).doubleValue();
+        assertEquals(2 * 1.20 / 1.10, fullRun / halfRun, 0.01);
+    }
+
     // ── FTP intensity correction on the bike leg (bean m4vq) ──────────────────
 
     /** A qualifying long ride: >= 1 h, inside the 84-day window, with speed. */

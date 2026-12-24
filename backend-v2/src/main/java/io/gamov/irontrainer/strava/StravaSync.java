@@ -202,6 +202,7 @@ public class StravaSync {
         a.avgSpeed = asDouble(m.get("avg_speed"));
         a.elevationGain = asDouble(m.get("elevation_gain"));
         a.hasPowerMeter = asInt(m.get("has_power_meter"));
+        a.indoor = asInt(m.get("indoor"));
         a.tss = asDouble(m.get("tss"));
         a.intensityFactor = asDouble(m.get("intensity_factor"));
         a.tssMethod = (String) m.get("tss_method");

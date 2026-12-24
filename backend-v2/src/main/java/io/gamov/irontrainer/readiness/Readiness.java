@@ -9,8 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Daily readiness call — faithful port of app/readiness.py. Pure function.
- * Reason strings and numeric fields must match FastAPI char-for-char (see Py).
+/** Daily readiness call (rules: ADR 0070). Pure function.
  *
  * A "metric row" is a Map with keys date (String), tss/ctl/atl/tsb (Double|null).
  * A "recovery row" is a Map with date/sleep_h/hrv_ms/rhr_bpm. */
@@ -26,6 +25,8 @@ public final class Readiness {
     static final double HARD_DAY_FACTOR = 1.5;
     static final double HARD_DAY_MIN_TSS = 50.0;
     static final int MIN_HISTORY_DAYS = 14;
+    /** Days without data after which the load is unknown, not zero. */
+    static final int MAX_GAP_DAYS = 2;
     static final double MIN_CHRONIC_WEEKLY_TSS = 30.0;
 
     static final int RECOVERY_FRESH_DAYS = 2;
@@ -34,11 +35,9 @@ public final class Readiness {
     static final double RHR_ELEVATED_BPM = 5.0;
     static final int MIN_BASELINE_SAMPLES = 5;
 
-    /** Clock for resolving "today" when the caller passes null. UTC by default so
-     * the readiness day matches FastAPI (also pinned to UTC via _utcnow) no matter
-     * the container timezone — otherwise the two backends could disagree on the
-     * call near local midnight. Package-visible so tests can freeze it. */
-    static Clock clock = Clock.systemUTC();
+    /** "Today" when the caller passes null: the server's timezone (set TZ), like
+     * every other date in the app. Package-visible so tests can freeze it. */
+    static Clock clock = Clock.systemDefaultZone();
 
     public static Map<String, Object> compute(List<Map<String, Object>> metricRows,
                                               List<Map<String, Object>> recovery,
@@ -67,15 +66,24 @@ public final class Readiness {
             return insufficient("Not enough training history yet for a readiness call (need ~2 weeks of data).");
         }
 
+        int gap = daysBetween(latestDay, today);
+        if (gap > MAX_GAP_DAYS) {
+            Map<String, Object> out = insufficient("No training data since " + latestDay
+                    + ". Sync your activities to get today's call.");
+            out.put("stale_days", gap - 1);
+            return out;
+        }
+
         double acute = 0, total28 = 0;
         for (int i = 1; i <= 7; i++) acute += tss(byDay, today.minusDays(i));
         for (int i = 1; i <= 28; i++) total28 += tss(byDay, today.minusDays(i));
         double chronicWeekly = total28 / 4.0;
 
         Map<String, Object> latest = byDay.get(latestDay);
-        Double tsb = asDouble(latest.get("tsb"));
         Double ctl = asDouble(latest.get("ctl"));
-        boolean tsbCurrent = daysBetween(latestDay, today) <= 3;
+        Double atl = asDouble(latest.get("atl"));
+        // The stored TSB is the form before that day's workout; today needs the form after it.
+        Double tsb = ctl == null || atl == null ? null : (Double) Py.round(ctl - atl, 1);
 
         if (chronicWeekly < MIN_CHRONIC_WEEKLY_TSS) {
             Map<String, Object> out = new LinkedHashMap<>();
@@ -111,7 +119,7 @@ public final class Readiness {
             call = "easy"; level = "amber";
             reasons.add("Load is ramping fast: 7-day load " + Py.f0(acute) + " TSS vs a 4-week norm of "
                     + Py.f0(chronicWeekly) + " (ratio " + Py.f2(acwr) + "). Keep today easy and let it settle.");
-        } else if (tsbCurrent && tsb != null && tsb < TSB_FATIGUED) {
+        } else if (tsb != null && tsb < TSB_FATIGUED) {
             call = "easy"; level = "amber";
             reasons.add("Deep fatigue: form (TSB) is " + Py.f0signed(tsb) + ". The load ratio is fine ("
                     + Py.f2(acwr) + "), but you're digging a hole — go easy until form recovers.");
@@ -122,7 +130,7 @@ public final class Readiness {
         } else {
             call = "hard"; level = "green";
             if (acwr < ACWR_LOW) {
-                String tsbNote = (tsbCurrent && tsb != null && tsb > TSB_FRESH)
+                String tsbNote = (tsb != null && tsb > TSB_FRESH)
                         ? ", TSB " + Py.f0signed(tsb) : "";
                 reasons.add("You're fresh — 7-day load " + Py.f0(acute) + " TSS is well under your "
                         + Py.f0(chronicWeekly) + "/wk norm (ratio " + Py.f2(acwr) + tsbNote

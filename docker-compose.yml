@@ -51,10 +51,8 @@ services:
       # `ports` below) and single-user mode has no login to forge. Change it if you
       # deliberately expose this beyond your own machine.
       SESSION_SECRET: local-single-user-not-a-secret
-      # The app's built-in defaults point at :8000 and :5173 — leftovers from the
-      # decommissioned FastAPI service and the Vite dev server. This stack serves
-      # everything on 8080, so without these two the Strava authorize URL sends the
-      # browser to a dead port and the callback redirects away from the packaged SPA.
+      # The CORS default points at the Vite dev server; this stack serves everything
+      # on 8080, so the Strava callback must return to the packaged app instead.
       STRAVA_REDIRECT_URI: http://localhost:8080/api/strava/callback
       CORS_ORIGINS: http://localhost:8080
       # Optional — see docs/self-host.md. Absent is a supported state:

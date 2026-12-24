@@ -178,7 +178,7 @@ function CtlTrajectoryCard({ pmc, traj }: { pmc: PmcDay[]; traj: NonNullable<Tre
       <div className="chart-head">
         <div>
           <div className="card-title">Fitness Trajectory</div>
-          <div className="card-sub">CTL so far + where the current ramp lands you on race day</div>
+          <div className="card-sub">CTL so far, and where your recent load takes it by race day</div>
         </div>
         <div className="kpi-legend">
           <span className="kpi">Now <span className="val">{Math.round(traj.current)}</span></span>
@@ -215,8 +215,8 @@ function CtlTrajectoryCard({ pmc, traj }: { pmc: PmcDay[]; traj: NonNullable<Tre
       </ResponsiveContainer>
       {traj.race_day_projection != null && traj.ramp_per_week != null && (
         <div className="hint">
-          Straight-line projection at the current 4-week ramp — recovery weeks and taper will bend
-          it. Typical 70.3 age-group race-day CTL is ~60–90.
+          Assumes you keep the average daily load of the last 4 weeks. Building load raises the line;
+          the taper lowers it. Typical 70.3 age-group race-day CTL is ~60–90.
         </div>
       )}
     </div>
@@ -229,7 +229,7 @@ function CtlTrajectoryCard({ pmc, traj }: { pmc: PmcDay[]; traj: NonNullable<Tre
 export function PrCards({ prs }: { prs: Trends["insights"]["prs"] }) {
   const { unit } = useUnits();
   const entries: { label: string; pr: (typeof prs)[string]; fmt: (v: number) => string }[] = [
-    { label: "Best bike power (≥40 min)", pr: prs.bike_best_power_40min, fmt: (v) => `${v} W` },
+    { label: "Highest average power, ride over 40 min", pr: prs.bike_best_power_40min, fmt: (v) => `${v} W` },
     { label: "Fastest run pace (≥5 km)", pr: prs.run_fastest_pace_5k, fmt: (v) => paceInUnit(v, unit) },
     { label: "Fastest swim pace (≥1 km)", pr: prs.swim_fastest_pace_1k, fmt: pace100 },
     { label: "Longest ride", pr: prs.longest_ride_m, fmt: (v) => `${metersToUnit(v, unit).toFixed(1)} ${unit}` },

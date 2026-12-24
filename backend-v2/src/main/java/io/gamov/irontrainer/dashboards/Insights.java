@@ -2,6 +2,7 @@ package io.gamov.irontrainer.dashboards;
 
 import io.gamov.irontrainer.activity.Activity;
 import io.gamov.irontrainer.metrics.MetricDaily;
+import io.gamov.irontrainer.metrics.Metrics;
 import io.gamov.irontrainer.util.Py;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -39,7 +40,7 @@ public final class Insights {
      * basic-format dates (YYYYMMDD), but every stored start_date is
      * extended-ISO ("YYYY-MM-DDThh:mm:ss" from Strava/FastAPI), so the first 10
      * chars are always "YYYY-MM-DD" and both parse identically. */
-    static LocalDate day(String v) {
+    public static LocalDate day(String v) {
         if (v == null || v.isEmpty()) {
             return null;
         }
@@ -259,7 +260,7 @@ public final class Insights {
             double dist = a.distance != null ? a.distance : 0.0;
             if ("Bike".equals(sport)) {
                 Double power = Py.truthy(a.weightedPower) ? a.weightedPower : a.avgPower;
-                if (Py.truthy(power) && moving >= 2400
+                if (Py.truthy(power) && Metrics.measuredPower(a.hasPowerMeter) && moving >= 2400
                         && (bestPower == null || power > num(bestPower.get("value")))) {
                     bestPower = ref(d, a.name, Py.roundInt(power));
                 }
@@ -298,7 +299,9 @@ public final class Insights {
         return m;
     }
 
-    /** Current CTL, 4-week ramp, straight-line projection to race day. */
+    /** Current CTL, 4-week ramp, and where CTL settles by race day if the average
+     * daily load of the last 4 weeks continues: it approaches that load and can
+     * never pass it or go below zero. */
     static Map<String, Object> ctlTrajectory(List<MetricDaily> metrics, LocalDate raceDate,
                                              LocalDate today) {
         if (metrics.isEmpty()) {
@@ -332,14 +335,20 @@ public final class Insights {
             double weeksLeft = ChronoUnit.DAYS.between(today, raceDate) / 7.0;
             out.put("race_date", raceDate.toString());
             out.put("weeks_to_race", Py.round(weeksLeft, 1));
-            double projection = Py.round(current + rampPerWeek * weeksLeft, 1);
+            double load = 0;
+            for (MetricDaily m : rows) {
+                if (day(m.date).isAfter(d28)) {
+                    load += m.tss == null ? 0 : m.tss;
+                }
+            }
+            load /= 28;
+            double projection = projectCtl(current, load, ChronoUnit.DAYS.between(today, raceDate));
             out.put("race_day_projection", projection);
             List<Map<String, Object>> pts = new ArrayList<>();
             for (LocalDate d = today; !d.isAfter(raceDate); d = d.plusWeeks(1)) {
-                double w = ChronoUnit.DAYS.between(today, d) / 7.0;
                 Map<String, Object> pt = new LinkedHashMap<>();
                 pt.put("date", d.toString());
-                pt.put("ctl", Py.round(current + rampPerWeek * w, 1));
+                pt.put("ctl", projectCtl(current, load, ChronoUnit.DAYS.between(today, d)));
                 pts.add(pt);
             }
             if (!pts.isEmpty() && !pts.get(pts.size() - 1).get("date").equals(raceDate.toString())) {
@@ -351,6 +360,11 @@ public final class Insights {
             out.put("projection", pts);
         }
         return out;
+    }
+
+    private static double projectCtl(double current, double dailyLoad, long days) {
+        double keep = Math.pow(1 - 1.0 / Metrics.CTL_TIME_CONSTANT, days);
+        return Py.round(dailyLoad + (current - dailyLoad) * keep, 1);
     }
 
     /** When the data was last fed. */

@@ -305,7 +305,7 @@ public class ProfileResource {
         for (Activity a : acts) {
             TssResult r = Metrics.computeTss(a.sport,
                     a.movingTime == null ? null : a.movingTime.doubleValue(),
-                    a.distance, a.weightedPower, a.avgPower, a.avgHr, th);
+                    a.distance, a.weightedPower, a.avgPower, Metrics.measuredPower(a.hasPowerMeter), a.avgHr, th);
             a.tss = r.tss();
             a.intensityFactor = r.intensityFactor();
             a.tssMethod = r.method();

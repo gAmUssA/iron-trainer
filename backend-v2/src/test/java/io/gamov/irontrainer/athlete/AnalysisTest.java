@@ -50,16 +50,16 @@ class AnalysisTest {
 
         Map<String, Object> p = Analysis.inferProfile(acts, today);
 
-        assertEquals(256.0, p.get("ftp"));               // round(270*0.95,0) = round(256.5) HALF_EVEN
+        assertEquals(270.0, p.get("ftp"));               // one hour at 270 W is the FTP
         assertEquals(162L, p.get("threshold_hr"));       // max avg HR on sustained (155 bike, 162 run)
         assertEquals(182L, p.get("max_hr"));             // observed max — incl. out-of-window activity
-        assertEquals(312.0, p.get("threshold_pace_run")); // round(300*1.04,0)
+        assertEquals(303.0, p.get("threshold_pace_run")); // 50 min at 300 s/km, a quarter of the 4%
         assertEquals(90.0, p.get("css_swim"));           // round(90,0)
         assertEquals(0.3, p.get("weekly_hours_target")); // round((3600+3000+1800+600)/3600/8, 1)
 
         Map<String, Object> basis = (Map<String, Object>) p.get("basis");
-        assertEquals("95% of best sustained bike NP (270W) in last 12 weeks", basis.get("ftp"));
-        assertEquals("fastest sustained run pace (5:00/km) +4%", basis.get("threshold_pace_run"));
+        assertEquals("100% of a sustained ride at 270W in the last 12 weeks", basis.get("ftp"));
+        assertEquals("sustained run at 5:00/km, adjusted to one-hour pace", basis.get("threshold_pace_run"));
         assertEquals("fastest sustained swim pace (1:30/100m)", basis.get("css_swim"));
         assertEquals("max avg HR on sustained efforts (162 bpm)", basis.get("threshold_hr"));
         assertEquals("avg of 2.5h over last 8 weeks", basis.get("weekly_hours_target"));
@@ -107,5 +107,25 @@ class AnalysisTest {
         assertEquals(160, a.thresholdHr);       // filled
         assertEquals(92.0, a.cssSwim);          // filled
         assertNull(a.thresholdPaceRun);         // untouched
+    }
+
+    @Test
+    void thresholdsAreScaledToOneHour() {
+        LocalDate today = LocalDate.of(2026, 7, 1);
+        Map<String, Object> p = Analysis.inferProfile(List.of(
+                act("Bike", day(today, 5), 1200, 12000.0, 280.0, null, null, null),
+                act("Bike", day(today, 6), 7200, 70000.0, 262.0, null, null, null)), today);
+        // 280 W for 20 min is worth 266 W, still above two hours at 262 W.
+        assertEquals(266.0, p.get("ftp"));
+    }
+
+    @Test
+    void estimatedPowerNeverSetsFtp() {
+        LocalDate today = LocalDate.of(2026, 7, 1);
+        Activity ride = act("Bike", day(today, 5), 3600, 40000.0, 270.0, null, null, null);
+        ride.hasPowerMeter = 0;
+        assertNull(Analysis.inferProfile(List.of(ride), today).get("ftp"));
+        ride.hasPowerMeter = 1;
+        assertEquals(270.0, Analysis.inferProfile(List.of(ride), today).get("ftp"));
     }
 }

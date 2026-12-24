@@ -9,8 +9,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-/** Training-load math — faithful port of app/metrics.py (the write side:
- * per-activity TSS and the CTL/ATL/TSB series). Pure functions; the values it
+/** Training-load math (rules: ADR 0070): per-activity TSS and the CTL/ATL/TSB
+ * series. Pure functions; the values it
  * produces are stored to activities.tss and metrics_daily, so every round()
  * routes through Py (banker's rounding) for deterministic, stable stored values.
  * normalized_power (Strava-import only) is intentionally not implemented here. */
@@ -19,6 +19,8 @@ public final class Metrics {
     private Metrics() {}
 
     public static final double DEFAULT_IF = 0.70;
+    /** Strength, yoga, walks: no pace or power, so a low guess without heart rate. */
+    public static final double OTHER_DEFAULT_IF = 0.50;
     public static final int CTL_TIME_CONSTANT = 42;   // days (chronic / "fitness")
     public static final int ATL_TIME_CONSTANT = 7;    // days (acute / "fatigue")
 
@@ -72,12 +74,27 @@ public final class Metrics {
         return Math.max(0.3, Math.min(value, 1.25));
     }
 
+    /** Swimming load grows with the cube of speed (sTSS); other sports, the square. */
+    public static double tssExponent(String sport) {
+        return "Swim".equals(sport) ? 3 : 2;
+    }
+
+    /** False only when the source says the watts are an estimate; null is unknown. */
+    public static boolean measuredPower(Integer hasPowerMeter) {
+        return hasPowerMeter == null || hasPowerMeter != 0;
+    }
+
     public static IfResult intensityFactor(String sport, Double movingTime, Double distance,
-            Double weightedPower, Double avgPower, Double avgHr, Thresholds th) {
-        // 1) Power (bike): IF = NP / FTP
+            Double weightedPower, Double avgPower, boolean measuredPower, Double avgHr, Thresholds th) {
+        // 1) Power (bike): IF = NP / FTP. Estimated watts are used only after heart rate.
+        IfResult estimated = null;
         if ("Bike".equals(sport) && Py.truthy(th.ftp())) {
             Double power = Py.truthy(weightedPower) ? weightedPower : avgPower;
-            if (Py.truthy(power)) return new IfResult(clampIf(power / th.ftp()), "power");
+            if (Py.truthy(power)) {
+                double value = clampIf(power / th.ftp());
+                if (measuredPower) return new IfResult(value, "power");
+                estimated = new IfResult(value, "power_estimated");
+            }
         }
         // 2) Pace (run): IF = threshold_pace / actual_pace
         if ("Run".equals(sport) && Py.truthy(th.thresholdPaceRun())
@@ -101,18 +118,20 @@ public final class Metrics {
         if (Py.truthy(avgHr) && Py.truthy(th.thresholdHr())) {
             return new IfResult(clampIf(avgHr / th.thresholdHr()), "hr");
         }
+        if (estimated != null) return estimated;
         // 5) Duration-only fallback.
-        return new IfResult(DEFAULT_IF, "duration");
+        return new IfResult("Other".equals(sport) ? OTHER_DEFAULT_IF : DEFAULT_IF, "duration");
     }
 
     public static TssResult computeTss(String sport, Double movingTime, Double distance,
-            Double weightedPower, Double avgPower, Double avgHr, Thresholds th) {
+            Double weightedPower, Double avgPower, boolean measuredPower, Double avgHr, Thresholds th) {
         if (!Py.truthy(movingTime) || movingTime <= 0) {
             return new TssResult(0.0, 0.0, "none");
         }
-        IfResult f = intensityFactor(sport, movingTime, distance, weightedPower, avgPower, avgHr, th);
+        IfResult f = intensityFactor(sport, movingTime, distance, weightedPower, avgPower, measuredPower, avgHr, th);
         double hours = movingTime / 3600.0;
-        double tss = hours * (f.intensityFactor() * f.intensityFactor()) * 100.0;
+        double exponent = "pace".equals(f.method()) ? tssExponent(sport) : 2;
+        double tss = hours * Math.pow(f.intensityFactor(), exponent) * 100.0;
         return new TssResult(Py.round(tss, 1), Py.round(f.intensityFactor(), 3), f.method());
     }
 
