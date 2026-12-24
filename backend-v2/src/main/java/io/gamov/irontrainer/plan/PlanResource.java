@@ -207,6 +207,7 @@ public class PlanResource {
                         PyJson.dumps(ctx.week), PyJson.dumps(ctx.profile), PyJson.dumps(ctx.fitness));
                 llmUsed = true;
             } catch (PlanLlm.Unavailable e) {
+                LOG.infof("Week adapt: LLM unavailable (%s) — deterministic template.", e.getMessage());
                 workouts = null;
             }
         }
