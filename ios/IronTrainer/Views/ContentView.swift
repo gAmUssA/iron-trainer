@@ -24,7 +24,7 @@ struct ContentView: View {
                 case let .loaded(workout):
                     WorkoutPreviewView(workout: workout)
                 case let .loadedPlan(plan):
-                    TodayView(plan: plan)
+                    TodayView(plan: plan) { path.append(PlanRoute.fullPlan(day: $0)) }
                 case let .scheduled(message):
                     ResultState(systemImage: "checkmark.circle.fill",
                                 tint: .green, message: message,
@@ -42,8 +42,8 @@ struct ContentView: View {
             .navigationTitle("Iron Trainer")
             .navigationDestination(for: PlanRoute.self) { route in
                 switch route {
-                case .fullPlan:
-                    WorkoutListView(workouts: model.lastPlan?.workouts ?? [])
+                case let .fullPlan(day):
+                    WorkoutListView(workouts: model.lastPlan?.workouts ?? [], day: day)
                 case let .workout(w):
                     WorkoutPreviewView(workout: w)
                 }
