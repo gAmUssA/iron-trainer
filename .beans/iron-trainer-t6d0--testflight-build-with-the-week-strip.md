@@ -9,6 +9,10 @@ updated_at: 2026-12-24T18:15:54Z
 
 Ship the week strip (qa38) to internal testers.
 
-- [ ] Tester notes
-- [ ] Build uploaded and ready for internal testing
+- [x] Tester notes
+- [x] Build uploaded and ready for internal testing
 - [ ] Checked on a real phone, including VoiceOver
+
+Build 0.1.0 (202612241316) went to internal testers on 2026-12-24. It was not submitted for external testing.
+
+fastlane exited with an error again although the upload succeeded, so the notes were set separately. The error is a missing `CDUploaderStateInfoResumeFilePath`, which altool prints before "UPLOAD SUCCEEDED".
