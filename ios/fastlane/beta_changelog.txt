@@ -1,15 +1,15 @@
-Fixed: Apple Health data catches up after a break
+New: see your training week at a glance
 
-• If the app has not synced for a while, the next sync now reads everything since the last complete one, up to 180 days back. Before, it only ever sent the last 7 days, so a longer break left a permanent hole.
-• The first sync on this build reads the full 180 days and can take a little longer than usual. After that it goes back to small, quick syncs.
+• A week strip sits on Today and at the top of the full plan. Swipe to change week. Each day has a dot for every planned sport.
+• Tap a day to jump to it in the plan. On a rest day you land on the next session.
 
 Test on device
-1. Open the app. If it asks, pair again with a fresh code from the web app.
-2. Settings → Apple Health: check that access is on, then tap "Sync now". It should finish without an error and update the last sync time.
-3. In the web app, open the recovery charts. The missing weeks should be filled in, and days you already had should look the same as before.
-4. Leave the app closed overnight. Last night's sleep should be in the web app the next morning.
-5. Today should show your current plan, also in airplane mode.
+1. On Today, swipe the strip back and forward a few weeks. The dates and dots should match your plan.
+2. Tap a training day, then a rest day. The plan should open at that day, or at the next session.
+3. In the full plan, tap other days in the strip. The list should follow.
+4. Try a larger text size and dark mode. No date should be cut off.
+5. With VoiceOver on, move across the strip. Each day should be read as a date and its sports, or as rest.
+6. If you skipped the last build: Settings → Apple Health → "Sync now" fills in up to 180 days of missing data.
 
 Notes
-• Data older than 180 days is not read.
-• If the sync reports an error, send a screenshot of the Apple Health card.
+• Plan rows show two arrows, and the sport colours are pale in light mode. Both are known.
