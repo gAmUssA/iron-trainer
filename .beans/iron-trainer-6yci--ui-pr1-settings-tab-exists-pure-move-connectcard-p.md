@@ -1,10 +1,11 @@
 ---
 # iron-trainer-6yci
 title: 'UI PR1: Settings tab exists (pure move — ConnectCard + pairing + copy)'
-status: done
+status: completed
 type: task
+priority: normal
 created_at: 2026-07-15T22:48:10Z
-updated_at: 2026-07-15T22:56:00Z
+updated_at: 2026-12-24T05:21:38Z
 parent: iron-trainer-uywr
 ---
 
