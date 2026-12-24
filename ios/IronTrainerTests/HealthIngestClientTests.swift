@@ -63,4 +63,24 @@ final class HealthIngestClientTests: XCTestCase {
         let names = metrics(HealthIngestClient.payload([r])).compactMap { $0["name"] as? String }
         XCTAssertEqual(names, ["weight_body_mass"])   // no sleep_analysis
     }
+
+    func testDayCountIsDistinctAcrossMetricsAndSleep() {
+        var a = DailyRecovery(day: day(2026, 7, 21)); a.hrvMs = 55; a.deepH = 7
+        var b = DailyRecovery(day: day(2026, 7, 22)); b.rhrBpm = 48
+        var awakeOnly = DailyRecovery(day: day(2026, 7, 23)); awakeOnly.awakeH = 1   // never emitted
+
+        XCTAssertEqual(HealthIngestClient.dayCount(HealthIngestClient.payload([a, b, awakeOnly])), 2)
+        XCTAssertEqual(HealthIngestClient.dayCount(HealthIngestClient.payload([])), 0)
+    }
+
+    func testSyncWindowBackfillsTheGapSinceTheLastFullSync() {
+        func window(_ last: Date?) -> Int {
+            NativeHealthSync.windowDays(lastFullSync: last, now: day(2026, 12, 24))
+        }
+        XCTAssertEqual(window(day(2026, 12, 24)), 7)     // regular use: unchanged overlap
+        XCTAssertEqual(window(day(2026, 11, 24)), 37)    // a month away
+        XCTAssertEqual(window(day(2025, 12, 24)), 180)   // capped
+        XCTAssertEqual(window(nil), 180)                 // new install or pairing
+        XCTAssertEqual(window(day(2026, 12, 25)), 7)     // clock moved back
+    }
 }

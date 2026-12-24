@@ -39,6 +39,7 @@ final class AuthModel: ObservableObject {
         }
         let claim = try JSONDecoder().decode(ClaimResponse.self, from: data)
         Keychain.set(claim.token, account: Self.tokenAccount)
+        UserDefaults.standard.removeObject(forKey: NativeHealthSync.lastFullSyncKey)
         UserDefaults.standard.set(server.absoluteString, forKey: Self.serverKey)
         let name = claim.athlete?.name
         UserDefaults.standard.set(name, forKey: nameKey)
@@ -57,6 +58,7 @@ final class AuthModel: ObservableObject {
             Task { _ = try? await URLSession.shared.data(for: req) }
         }
         Keychain.delete(Self.tokenAccount)
+        UserDefaults.standard.removeObject(forKey: NativeHealthSync.lastFullSyncKey)
         UserDefaults.standard.removeObject(forKey: Self.serverKey)
         UserDefaults.standard.removeObject(forKey: nameKey)
         serverURL = nil

@@ -111,7 +111,7 @@ final class HealthKitReader {
     /// result so a long-time Health user isn't loaded years of samples in one
     /// unbounded array; readiness (chronic ≤42 d) and ~6 months of native
     /// trend fit comfortably. Older history stays in the backend from HAE.
-    private let historyWindowDays = 180
+    static let historyWindowDays = 180
 
     init(store: HKHealthStore = HKHealthStore(), anchors: AnchorStore = AnchorStore()) {
         self.store = store
@@ -207,7 +207,7 @@ final class HealthKitReader {
     /// Bounds every read to the last `historyWindowDays`, capping the first
     /// (nil-anchor) batch. Recomputed each call so the window tracks forward.
     private var windowPredicate: NSPredicate {
-        let cutoff = Calendar.current.date(byAdding: .day, value: -historyWindowDays, to: Date())
+        let cutoff = Calendar.current.date(byAdding: .day, value: -Self.historyWindowDays, to: Date())
         return HKQuery.predicateForSamples(withStart: cutoff, end: nil)
     }
 
