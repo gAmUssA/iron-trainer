@@ -20,6 +20,6 @@ Java 21 and PostgreSQL 16 or later.
 ## Consequences
 
 - The platform includes Hibernate ORM 8.0.0.CR2 and Jakarta Persistence 4.0.0-M8, which are
-  pre-release versions. Update to the first platform release that has the final ones.
+  pre-release versions. The upgrade is on hold until a platform release has the final ones.
 - The app does not start on a PostgreSQL server older than 16.
 - JSON responses no longer name a charset. JSON is always UTF-8, so clients are not affected.
