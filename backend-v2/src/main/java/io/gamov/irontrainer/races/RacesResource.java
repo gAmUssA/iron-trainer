@@ -7,17 +7,19 @@ import io.gamov.irontrainer.util.PyJson;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.QueryParam;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /** Races vertical — parity with FastAPI's races_router: the IRONMAN catalog
- * (GET /api/races, filterable) and per-athlete race selection
+ * (GET /api/races, upcoming only by default, filterable) and per-athlete race selection
  * (PUT /api/athlete/race, catalog pick or custom). */
 @Path("/api")
 public class RacesResource {
@@ -33,7 +35,9 @@ public class RacesResource {
     public Map<String, Object> listRaces(@QueryParam("distance") String distance,
                                          @QueryParam("country") String country,
                                          @QueryParam("month") String month,
-                                         @QueryParam("q") String q) {
+                                         @QueryParam("q") String q,
+                                         @QueryParam("include_past") @DefaultValue("false")
+                                         boolean includePast) {
         // Guards mirror FastAPI's Python truthiness (`if distance:` etc.): an
         // empty-string param is NO filter, not a zero-match filter.
         List<String> clauses = new ArrayList<>();
@@ -50,6 +54,12 @@ public class RacesResource {
             clauses.add("date >= :monthStart and date <= :monthEnd");
             params.put("monthStart", month + "-01");
             params.put("monthEnd", month + "-31");
+        }
+        // Past races stay in the table (athlete.race_id may reference them) but are
+        // not offered, unless asked for or the caller names an explicit month.
+        if (!includePast && (month == null || month.isEmpty())) {
+            clauses.add("date >= :today");
+            params.put("today", LocalDate.now().toString());
         }
         if (q != null && !q.isEmpty()) {
             clauses.add("(lower(name) like :like or lower(city) like :like)");

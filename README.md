@@ -1,6 +1,6 @@
 # 🏊‍♂️🚴‍♂️🏃‍♂️ Iron Trainer
 
-AI-adaptive triathlon training for **IRONMAN 70.3 New York — Sat Sep 26, 2026**.
+AI-adaptive triathlon training for **IRONMAN 70.3 Ohrid, North Macedonia (Sun Jun 20, 2027)**.
 
 Pulls your Strava history, computes training load (TSS / CTL / ATL / TSB), generates
 an LLM-adaptive 70.3 plan (bounded by a safety validator), exports structured `.fit` /

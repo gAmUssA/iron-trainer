@@ -16,7 +16,7 @@ const ALL_STEPS: WalkthroughStep[] = [
   {
     element: "#tour-countdown",
     title: "Race countdown",
-    text: "Days remaining until IRONMAN 70.3 New York. Everything here is built around this date.",
+    text: "Days remaining until your race. Everything here is built around this date.",
     position: "left",
   },
   {
