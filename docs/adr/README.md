@@ -93,3 +93,4 @@ convention existed (the greenfield build + the two shipped feature PRs).
 | [0068](0068-ios-auto-load-plan-at-launch.md) | iOS: auto-load the plan at launch, with an offline cache | Accepted |
 | [0069](0069-configurable-anthropic-endpoint.md) | Configurable Anthropic-compatible endpoint and model | Accepted |
 | [0070](0070-training-load-and-plan-rules.md) | Training load and plan rules | Accepted |
+| [0071](0071-ai-host-session-header.md) | Optional session header for the AI host | Accepted |
