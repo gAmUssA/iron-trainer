@@ -1,11 +1,11 @@
 ---
 # iron-trainer-q4xs
 title: docs/deploy.md says migrations are manual in prod; they are automatic
-status: todo
+status: completed
 type: bug
 priority: high
 created_at: 2026-08-21T14:22:18Z
-updated_at: 2026-08-21T14:22:18Z
+updated_at: 2026-12-24T05:21:51Z
 ---
 
 `docs/deploy.md` section 2 contradicts the code, in the direction that causes a
@@ -52,12 +52,16 @@ simply stale — it predates whatever change removed the profile scoping.
 - PR #127 adds V10/V11 expecting auto-application.
 
 ## Todo
-- [ ] Rewrite deploy.md section 2 to say migrations ARE applied automatically at
+- [x] Rewrite deploy.md section 2 to say migrations ARE applied automatically at
       startup, and that manual DDL is the thing that breaks it
-- [ ] Explain the one real caveat: `%prod` baselines at V2 because V1/V2 were
+- [x] Explain the one real caveat: `%prod` baselines at V2 because V1/V2 were
       applied to Supabase by hand before Flyway was switched on — so those two are
       recorded as done rather than re-run
-- [ ] Say what to actually do instead: add the migration, deploy, watch the boot
+- [x] Say what to actually do instead: add the migration, deploy, watch the boot
       log, and verify per the deploy-health note
-- [ ] Secondary, non-urgent: `.env.example` still lists Python/FastAPI-era vars
+- Moved to its own follow-up bean: `.env.example` still lists Python/FastAPI-era vars
       that nothing reads. Confusing rather than dangerous — clean up in the same pass
+
+## Summary of Changes
+
+Validated 2026-12-24. deploy.md section 2 was rewritten in #131: migrations run on every boot, why V1 and V2 are baselined, and how to check the boot log. The secondary `.env.example` cleanup moved to a follow-up bean.
