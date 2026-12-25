@@ -26,4 +26,23 @@ final class SportStyleTests: XCTestCase {
             }
         }
     }
+
+    private func ratio(_ a: Double, _ b: Double) -> Double { (max(a, b) + 0.05) / (min(a, b) + 0.05) }
+
+    func testTextColoursAreReadableInBothModes() {
+        let text = ["accent": SportStyle.accent, "muted": SportStyle.muted, "danger": SportStyle.danger,
+                    "amber": SportStyle.color(forLevel: "amber"), "green": SportStyle.color(forLevel: "green")]
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            let traits = UITraitCollection(userInterfaceStyle: style)
+            for (name, color) in text {
+                for background in [UIColor.systemBackground, .secondarySystemBackground, .secondarySystemGroupedBackground] {
+                    let r = ratio(luminance(UIColor(color).resolvedColor(with: traits)),
+                                  luminance(background.resolvedColor(with: traits)))
+                    XCTAssertGreaterThanOrEqual(r, 4.5, "\(name) in style \(style.rawValue)")
+                }
+            }
+            let fill = luminance(UIColor(SportStyle.accentFill).resolvedColor(with: traits))
+            XCTAssertGreaterThanOrEqual(ratio(fill, 1), 4.5, "white on accentFill")
+        }
+    }
 }

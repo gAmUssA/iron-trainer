@@ -34,8 +34,9 @@ final class AuthModel: ObservableObject {
             "device_name": UIDevice.current.name,
         ])
         let (data, resp) = try await URLSession.shared.data(for: req)
-        guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else {
-            throw NetworkError.http((resp as? HTTPURLResponse)?.statusCode ?? -1)
+        let status = (resp as? HTTPURLResponse)?.statusCode ?? -1
+        guard status == 200 else {
+            throw (400..<500).contains(status) && status != 429 ? PairingError.badCode : NetworkError.http(status)
         }
         let claim = try JSONDecoder().decode(ClaimResponse.self, from: data)
         Keychain.set(claim.token, account: Self.tokenAccount)
@@ -64,6 +65,11 @@ final class AuthModel: ObservableObject {
         serverURL = nil
         athleteName = nil
         isSignedIn = false
+    }
+
+    private enum PairingError: LocalizedError {
+        case badCode
+        var errorDescription: String? { "That pairing code didn't work. Create a new one in the web app." }
     }
 
     private struct ClaimResponse: Decodable {

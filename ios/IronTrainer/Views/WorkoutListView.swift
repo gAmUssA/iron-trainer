@@ -19,6 +19,7 @@ struct WorkoutListView: View {
                     }
                 } footer: {
                     Text("Tap a workout to pick a date, or schedule the next 7 days below.")
+                        .foregroundStyle(SportStyle.muted)
                 }
             }
             .safeAreaInset(edge: .top, spacing: 0) {
@@ -69,22 +70,19 @@ private struct Row: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: SportStyle.icon(for: workout.sport))
-                .foregroundStyle(SportStyle.color(for: workout.sport)).frame(width: 24)
+                .foregroundStyle(SportStyle.color(for: workout.sport)).frame(minWidth: 24)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     if isTest {
                         Text("TEST").font(.caption2).fontWeight(.bold)
                             .padding(.horizontal, 5).padding(.vertical, 1)
                             .background(.tint.opacity(0.15), in: Capsule())
-                            .foregroundStyle(.tint)
                     }
                     Text(workout.title ?? workout.sport ?? "Workout").font(.body)
                 }
-                HStack(spacing: 6) {
-                    if let d = workout.date { Text(d) }
-                    if let dur = workout.durationS { Text("· \(dur / 60) min") }
-                }
-                .font(.caption).foregroundStyle(.secondary)
+                Text([workout.date.map(PlanFormat.dayText), workout.durationS.map(PlanFormat.duration)]
+                    .compactMap { $0 }.joined(separator: " · "))
+                    .font(.caption).foregroundStyle(SportStyle.muted)
             }
             Spacer()
         }

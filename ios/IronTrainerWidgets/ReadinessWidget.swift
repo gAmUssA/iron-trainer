@@ -15,13 +15,13 @@ struct ReadinessWidget: Widget {
     }
 }
 
-/// Level → color + legible foreground. Colors track the web readiness palette.
+/// Level → color + legible foreground. Green and amber match the web; red is darker so white text stays readable.
 private enum ReadinessLevel {
     static func color(_ level: String?) -> Color {
         switch level {
         case "green": return Color(red: 0.290, green: 0.871, blue: 0.502) // #4ade80
         case "amber": return Color(red: 1.0, green: 0.706, blue: 0.329)   // #ffb454
-        case "red":   return Color(red: 0.937, green: 0.325, blue: 0.314) // #ef5350
+        case "red":   return Color(red: 0.725, green: 0.110, blue: 0.110) // #b91c1c
         default:      return Color(red: 0.294, green: 0.333, blue: 0.388) // dark slate #4b5563
         }
     }
@@ -30,16 +30,6 @@ private enum ReadinessLevel {
     /// green/amber fills, white on the dark red/neutral fills.
     static func onColor(_ level: String?) -> Color {
         (level == "amber" || level == "green") ? .black : .white
-    }
-
-    /// How full to draw the accessory ring — a rough readiness fraction.
-    static func ringFill(_ level: String?) -> Double {
-        switch level {
-        case "green": return 1.0
-        case "amber": return 0.6
-        case "red":   return 0.3
-        default:      return 0.5
-        }
     }
 }
 
@@ -80,7 +70,7 @@ private struct ReadinessView: View {
     private var backgroundView: some View {
         switch family {
         case .systemSmall:
-            Rectangle().fill(ReadinessLevel.color(displayLevel).gradient)
+            Rectangle().fill(ReadinessLevel.color(displayLevel))
         case .accessoryCircular:
             AccessoryWidgetBackground()
         default:
@@ -99,13 +89,10 @@ private struct ReadinessView: View {
                  ? "\(callWord(r.call, caps: false)) · HRV \(intStr(r.hrvMs)) · stale"
                  : "\(callWord(r.call, caps: false)) · HRV \(intStr(r.hrvMs))")
         case .accessoryCircular:
-            Gauge(value: ReadinessLevel.ringFill(level)) {
+            VStack(spacing: 1) {
                 Image(systemName: callGlyph(r.call))
-            } currentValueLabel: {
-                Text(shortNum(r.hrvMs))
+                Text(callWord(r.call, caps: false)).font(.caption).fontWeight(.semibold)
             }
-            .gaugeStyle(.accessoryCircular)
-            .tint(ReadinessLevel.color(level))
             .opacity(stale ? 0.6 : 1)
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 1) {
@@ -137,7 +124,7 @@ private struct ReadinessView: View {
             HStack {
                 Text(stale ? "AS OF \(shortDate(r.day).uppercased())" : "READINESS")
                     .font(.caption2).fontWeight(.bold)
-                    .foregroundStyle(fg.opacity(0.75))
+                    .foregroundStyle(fg)
                     .minimumScaleFactor(0.7).lineLimit(1)
                 Spacer()
                 if let sport = todaySport {
@@ -159,14 +146,13 @@ private struct ReadinessView: View {
             }
         }
         .foregroundStyle(fg)
-        .opacity(stale ? 0.85 : 1)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 
     private func metric(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(value).font(.headline).monospacedDigit()
-            Text(label).font(.caption2).opacity(0.75)
+            Text(label).font(.caption2)
         }
     }
 
@@ -176,11 +162,11 @@ private struct ReadinessView: View {
         }
         return AnyView(
             VStack(spacing: 4) {
-                Image(systemName: "heart.text.square").foregroundStyle(.secondary)
+                Image(systemName: "heart.text.square")
                 Text("No readiness yet")
                     .font(.caption2).multilineTextAlignment(.center)
-                    .foregroundStyle(.secondary)
             }
+            .foregroundStyle(family == .systemSmall ? .white : .primary)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         )
     }
@@ -195,14 +181,14 @@ private struct ReadinessView: View {
         case "hard": word = "Hard"
         case "easy": word = "Easy"
         case "rest": word = "Rest"
-        default:     word = "—"
+        default:     word = "No call"
         }
         return caps ? word.uppercased() : word
     }
 
     private func callGlyph(_ call: String?) -> String {
         switch call {
-        case "hard": return "bolt.fill"
+        case "hard": return "figure.run"
         case "easy": return "figure.walk"
         case "rest": return "moon.zzz.fill"
         default:     return "questionmark"
@@ -215,24 +201,11 @@ private struct ReadinessView: View {
         return String(Int(v.rounded()))
     }
 
-    /// Compact number for the tight circular gauge (blank when absent).
-    private func shortNum(_ v: Double?) -> String {
-        guard let v else { return "" }
-        return String(Int(v.rounded()))
-    }
-
     /// "2026-07-20" → "Jul 20" for the stale marker.
     private func shortDate(_ ymd: String?) -> String {
-        guard let ymd, let d = Self.ymdParser.date(from: ymd) else { return "earlier" }
+        guard let ymd, let d = PlanFormat.day(ymd) else { return "earlier" }
         return Self.monthDay.string(from: d)
     }
-
-    private static let ymdParser: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd"
-        f.locale = Locale(identifier: "en_US_POSIX")
-        return f
-    }()
 
     private static let monthDay: DateFormatter = {
         let f = DateFormatter()

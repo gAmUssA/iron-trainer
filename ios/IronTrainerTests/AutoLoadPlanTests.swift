@@ -113,7 +113,7 @@ final class AutoLoadPlanTests: XCTestCase {
         XCTAssertNotNil(model.autoLoadNotice, "the empty state has to explain itself")
     }
 
-    func testOfflineKeepsTheCachedPlanAndStaysSilent() async {
+    func testOfflineKeepsTheCachedPlanAndSaysItIsOld() async {
         PlanCache.write(TrainingPlan(meta: nil, workouts: [itw("Cached ride")]))
         let model = ImportModel()          // restores from cache at init
         serveOffline()
@@ -124,7 +124,40 @@ final class AutoLoadPlanTests: XCTestCase {
             return XCTFail("a failed background refresh must not discard the cached plan")
         }
         XCTAssertEqual(p.workouts.first?.title, "Cached ride")
-        XCTAssertNil(model.autoLoadNotice, "nothing to report — the user still has a plan")
+        XCTAssertNil(model.autoLoadNotice, "that notice belongs to the empty screen")
+        XCTAssertNotNil(model.staleNotice, "an old plan must not pass for a current one")
+    }
+
+    func testFailedManualRefreshKeepsThePlanThenRecovers() async {
+        PlanCache.write(TrainingPlan(meta: nil, workouts: [itw("Cached ride")]))
+        let model = ImportModel()
+        serveOffline()
+
+        await model.loadPlan(from: source)
+
+        guard case .loadedPlan = model.state else {
+            return XCTFail("a failed refresh must not take the plan off the screen")
+        }
+        XCTAssertNotNil(model.staleNotice)
+        XCTAssertFalse(model.isRefreshing)
+
+        serve(planJSON(["New ride"]))
+        await model.loadPlan(from: source)
+        XCTAssertNil(model.staleNotice)
+        XCTAssertEqual(model.lastPlan?.workouts.first?.title, "New ride")
+    }
+
+    func testDismissingAnErrorReturnsToThePlan() async {
+        PlanCache.write(TrainingPlan(meta: nil, workouts: [itw("Cached ride")]))
+        let model = ImportModel()
+        await model.importFrom(FileImportSource(url: URL(fileURLWithPath: "/missing.itw")))
+        guard case .failed = model.state else { return XCTFail("the import should fail") }
+
+        model.reset()
+
+        guard case .loadedPlan = model.state else { return XCTFail("expected the plan") }
+        model.forgetPlan()
+        XCTAssertEqual(model.state, .empty)
     }
 
     // MARK: must not hijack the user's context
@@ -192,7 +225,7 @@ final class AutoLoadPlanTests: XCTestCase {
 
         XCTAssertEqual(model.state, .empty)
         XCTAssertEqual(model.autoLoadNotice,
-                       "No plan yet — generate one in the web app, then refresh.")
+                       "No plan yet. Create one in the web app, then refresh.")
         XCTAssertNil(PlanCache.read(),
                      "the server says there's no plan — keeping the old one would show a lie")
     }
