@@ -4,8 +4,21 @@ import SwiftUI
 /// widget extension. Colors match the web app's chart palette; plain literals
 /// (no asset catalog) so both targets compile them without duplication.
 enum SportStyle {
-    /// Brand accent (web --accent #ff5d3b) — the one tint for primary actions.
-    static let accent = Color(red: 1.0, green: 0.365, blue: 0.231)
+    /// Brand accent for text, icons and links (web --accent, per theme).
+    static let accent = adaptive(light: 0xC2401F, dark: 0xFF5D3B)
+    /// Accent behind white text, which needs the darker shade in both themes.
+    static let accentFill = adaptive(light: 0xC2401F, dark: 0xC2401F)
+    /// Small supporting text. The system's `.secondary` stays under 4.5:1 in light mode.
+    static let muted = adaptive(light: 0x5B6270, dark: 0x9BA3AF)
+    static let danger = adaptive(light: 0xB91C1C, dark: 0xF87171)
+
+    static func color(forLevel level: String?) -> Color {
+        switch level {
+        case "red": return danger
+        case "amber": return color(for: "Bike")
+        default: return adaptive(light: 0x166534, dark: 0x4ADE80)
+        }
+    }
 
     static func color(for sport: String?) -> Color {
         switch sport {
@@ -13,7 +26,7 @@ enum SportStyle {
         case "Bike", "Brick": return adaptive(light: 0xA34A07, dark: 0xFFB454)
         case "Run": return adaptive(light: 0x15803D, dark: 0x4ADE80)
         case "Strength": return adaptive(light: 0x7E22CE, dark: 0xC084FC)
-        default: return adaptive(light: 0x5B6270, dark: 0x9BA3AF)
+        default: return muted
         }
     }
 

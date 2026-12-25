@@ -222,7 +222,7 @@ final class NativeHealthSync: ObservableObject {
             }
             let stored = try await HealthIngestClient(baseURL: baseURL, bearer: bearer).post(records)
             if stored == 0 {
-                lastError = "Server stored no data — your sign-in may have expired."
+                lastError = "The server saved no data. Your sign-in may have expired, so pair again."
             } else {
                 lastSync = Date()
                 lastError = nil
@@ -233,7 +233,12 @@ final class NativeHealthSync: ObservableObject {
                 }
             }
         } catch {
-            lastError = error.localizedDescription
+            lastError = Self.message(for: error)
         }
+    }
+
+    /// Nil before the user has connected Apple Health: that is not a sync failure.
+    nonisolated static func message(for error: Error) -> String? {
+        (error as? HKError)?.code == .errorAuthorizationNotDetermined ? nil : error.localizedDescription
     }
 }

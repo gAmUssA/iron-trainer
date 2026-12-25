@@ -24,6 +24,11 @@ struct TodayView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                if let notice = model.staleNotice {
+                    Label(notice, systemImage: "exclamationmark.triangle")
+                        .font(.footnote).foregroundStyle(SportStyle.color(forLevel: "amber"))
+                }
+
                 if let meta = plan.meta, let race = meta.raceDay {
                     RaceCountdownHeader(name: meta.raceName ?? "Race day", raceDay: race)
                 }
@@ -45,16 +50,22 @@ struct TodayView: View {
                 }
 
                 if let tomorrow = tomorrowsWorkouts.first {
-                    Text("Tomorrow").font(.headline).foregroundStyle(.secondary)
+                    Text("Tomorrow").font(.headline).foregroundStyle(SportStyle.muted)
                     CompactWorkoutRow(workout: tomorrow)
                 }
 
                 NavigationLink(value: PlanRoute.fullPlan(day: todayKey)) {
                     HStack {
-                        Label("View full plan", systemImage: "list.bullet.rectangle")
+                        Label {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("View full plan")
+                                Text("\(plan.workouts.count) workouts")
+                                    .font(.caption).foregroundStyle(SportStyle.muted)
+                            }
+                        } icon: {
+                            Image(systemName: "list.bullet.rectangle")
+                        }
                         Spacer()
-                        Text("\(plan.workouts.count) workouts")
-                            .font(.caption).foregroundStyle(.secondary)
                         Image(systemName: "chevron.right")
                             .font(.caption).foregroundStyle(.tertiary)
                     }
@@ -87,12 +98,13 @@ struct TodayView: View {
                     .disabled(checkinState == .running)
                     if case let .failed(msg) = checkinState {
                         Text("Check-in failed: \(msg)")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(SportStyle.danger)
                     }
                 }
             }
             .padding()
         }
+        .refreshable { await refresh() }
         .sheet(isPresented: .init(get: { story != nil }, set: { if !$0 { story = nil } })) {
             CheckinStorySheet(lines: story ?? [])
         }
@@ -101,7 +113,6 @@ struct TodayView: View {
                 askingFeel = false
                 runCheckin(feel: feel)
             }
-            .presentationDetents([.medium, .large])
         }
         .task { await resumeActiveCheckin() }
         .task { await loadReadiness() }
@@ -114,7 +125,7 @@ struct TodayView: View {
     @MainActor
     private func runCheckin(feel: CheckinFeel? = nil) {
         guard let server = auth.serverURL, let bearer = auth.bearer else {
-            checkinState = .failed("Not connected — re-pair in Settings.")
+            checkinState = .failed("Not connected. Pair again in Settings.")
             return
         }
         checkinState = .running
@@ -154,7 +165,17 @@ struct TodayView: View {
         }
     }
 
-    /// Fetch today's readiness call. Best-effort — no banner on failure.
+    @MainActor
+    private func refresh() async {
+        guard let server = auth.serverURL, let bearer = auth.bearer else { return }
+        // Its own task: the plan update re-renders this view, which cancels the gesture's task.
+        await Task {
+            await model.loadPlan(from: PlanNetworkSource(baseURL: server, bearer: bearer))
+            await loadReadiness()
+        }.value
+    }
+
+    /// Fetch today's readiness call. A failure hides the banner, so an old call never passes for today's.
     @MainActor
     private func loadReadiness() async {
         guard let server = auth.serverURL, let bearer = auth.bearer else { return }
@@ -190,26 +211,20 @@ private struct ReadinessBanner: View {
         }
     }
 
-    private var tint: Color {
-        switch readiness.level {
-        case "red": .red
-        case "amber": .orange
-        default: .green
-        }
-    }
+    private var tint: Color { SportStyle.color(forLevel: readiness.level) }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        AdaptiveRow {
             Text(label)
                 .font(.caption.weight(.bold))
                 .monospaced()
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
-                .background(tint.opacity(0.16), in: Capsule())
+                .background(tint.opacity(0.10), in: Capsule())
                 .foregroundStyle(tint)
             Text(readiness.reasons?.first ?? "")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SportStyle.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(14)
@@ -224,9 +239,9 @@ private struct ReadinessBanner: View {
     }
 }
 
-/// Ten-second "how did the week feel?" before the check-in runs. Skippable on
-/// purpose — the backend reconciles these against the load data and calls out
-/// where feel and numbers disagree.
+/// Ten-second "how did the week feel?" before the check-in runs. Every answer is
+/// optional: the backend compares them with the load data and calls out where
+/// feel and numbers disagree.
 private struct CheckinFeelSheet: View {
     @Environment(\.dismiss) private var dismiss
     let onSubmit: (CheckinFeel?) -> Void
@@ -246,68 +261,69 @@ private struct CheckinFeelSheet: View {
                     feelRow("Body", low: "beat up", high: "fresh", value: $body_)
                     feelRow("Life stress", low: "maxed", high: "calm", value: $stress)
                 } header: {
-                    Text("How did the week feel?")
+                    Text("How did the week feel?").foregroundStyle(SportStyle.muted)
                 } footer: {
-                    Text("Optional — your answers get reconciled against the training data.")
+                    Text("Answers are optional. Checking in reviews last week and can change your plan.")
+                        .foregroundStyle(SportStyle.muted)
                 }
                 Section {
-                    TextField("Anything else? (a niggle, travel…)", text: $note, axis: .vertical)
+                    TextField("Note", text: $note,
+                              prompt: Text("Anything else, like a niggle or travel?").foregroundStyle(SportStyle.muted),
+                              axis: .vertical)
                         .lineLimit(2...4)
-                }
-                Section {
-                    Button("Check in") {
-                        var feel = CheckinFeel(energy: energy, sleep: sleep,
-                                               body: body_, stress: stress)
-                        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if !trimmed.isEmpty { feel.note = String(trimmed.prefix(280)) }
-                        onSubmit(feel.isEmpty ? nil : feel)
-                    }
-                    .fontWeight(.semibold)
-                    Button("Skip") { onSubmit(nil) }
-                        .foregroundStyle(.secondary)
                 }
             }
             .navigationTitle("Weekly Check-in")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Check in", action: submit).fontWeight(.semibold)
                 }
             }
         }
     }
 
+    private func submit() {
+        var feel = CheckinFeel(energy: energy, sleep: sleep, body: body_, stress: stress)
+        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { feel.note = String(trimmed.prefix(280)) }
+        onSubmit(feel.isEmpty ? nil : feel)
+    }
+
     private func feelRow(_ label: String, low: String, high: String,
                          value: Binding<Int?>) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(label)
-                Spacer()
-                Text(value.wrappedValue.map { "\($0)/5" } ?? "—")
-                    .font(.caption).monospaced().foregroundStyle(.secondary)
-            }
+            Text(label)
             HStack(spacing: 8) {
-                Text(low).font(.caption2).foregroundStyle(.tertiary)
                 ForEach(1...5, id: \.self) { v in
+                    let isSelected = value.wrappedValue == v
                     Button {
-                        value.wrappedValue = value.wrappedValue == v ? nil : v
+                        value.wrappedValue = isSelected ? nil : v
                     } label: {
                         Text("\(v)")
-                            .font(.caption.weight(.semibold)).monospaced()
-                            .frame(width: 30, height: 30)
-                            .background(
-                                value.wrappedValue == v ? Color.accentColor
-                                    : Color.secondary.opacity(0.12),
-                                in: Circle()
-                            )
-                            .foregroundStyle(value.wrappedValue == v ? .white : .primary)
+                            .fontWeight(.semibold)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(isSelected ? SportStyle.accentFill : Color(.tertiarySystemFill),
+                                        in: RoundedRectangle(cornerRadius: 10))
+                            .foregroundStyle(isSelected ? .white : .primary)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("\(label), \(v) of 5\(v == 1 ? ", \(low)" : v == 5 ? ", \(high)" : "")")
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
-                Text(high).font(.caption2).foregroundStyle(.tertiary)
             }
+            HStack {
+                Text(low)
+                Spacer()
+                Text(high)
+            }
+            .font(.caption).foregroundStyle(SportStyle.muted)
+            .accessibilityHidden(true)
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 4)
     }
 }
 
@@ -320,8 +336,7 @@ private struct CheckinStorySheet: View {
         NavigationStack {
             List {
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                    Label(line, systemImage: "checkmark.circle")
-                        .font(.subheadline)
+                    Text(line).font(.subheadline)
                 }
             }
             .navigationTitle("Weekly Check-in")
@@ -331,6 +346,7 @@ private struct CheckinStorySheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .presentationBackground(Color(.systemGroupedBackground))
     }
 }
 
@@ -343,6 +359,7 @@ enum PlanRoute: Hashable {
 }
 
 private struct RaceCountdownHeader: View {
+    @Environment(\.dynamicTypeSize) private var size
     let name: String
     let raceDay: Date
 
@@ -355,29 +372,30 @@ private struct RaceCountdownHeader: View {
     }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
+        AdaptiveRow {
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).font(.headline)
                 Text(raceDay.formatted(date: .abbreviated, time: .omitted))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(SportStyle.muted)
             }
-            Spacer()
+            Spacer(minLength: 0)
             if daysToGo > 0 {
-                VStack(alignment: .trailing, spacing: 0) {
+                VStack(alignment: size.isAccessibilitySize ? .leading : .trailing, spacing: 0) {
                     Text("\(daysToGo)")
-                        .font(.system(size: 34, weight: .bold, design: .rounded))
+                        .font(.system(.largeTitle, design: .rounded, weight: .bold))
                         .monospacedDigit()
                         .foregroundStyle(SportStyle.accent)
-                    Text("days to go").font(.caption2).foregroundStyle(.secondary)
+                    Text(daysToGo == 1 ? "day to go" : "days to go").font(.caption2).foregroundStyle(SportStyle.muted)
                 }
             } else if daysToGo == 0 {
                 Text("RACE DAY").font(.headline).fontWeight(.heavy)
                     .foregroundStyle(SportStyle.accent)
             } else {
-                Text("Raced \(-daysToGo)d ago").font(.caption).foregroundStyle(.secondary)
+                Text("Raced \(-daysToGo) \(daysToGo == -1 ? "day" : "days") ago").font(.caption).foregroundStyle(SportStyle.muted)
             }
         }
         .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16))
         .accessibilityElement(children: .combine)
     }
@@ -390,11 +408,11 @@ private struct RestDayCard: View {
         VStack(spacing: 10) {
             Image(systemName: "moon.zzz.fill")
                 .font(.system(size: 36))
-                .foregroundStyle(.secondary)
-            Text("Rest day — recover well").font(.headline)
+                .foregroundStyle(SportStyle.muted)
+            Text("Rest day. Recover well.").font(.headline)
             if let next = nextSession, let date = next.date {
-                Text("Next up: \(next.title ?? next.sport ?? "workout") on \(date)")
-                    .font(.subheadline).foregroundStyle(.secondary)
+                Text("Next up: \(next.title ?? next.sport ?? "workout") on \(PlanFormat.dayText(date))")
+                    .font(.subheadline).foregroundStyle(SportStyle.muted)
                     .multilineTextAlignment(.center)
             }
         }
@@ -414,11 +432,11 @@ struct CompactWorkoutRow: View {
             HStack(spacing: 12) {
                 Image(systemName: SportStyle.icon(for: workout.sport))
                     .foregroundStyle(SportStyle.color(for: workout.sport))
-                    .frame(width: 26)
+                    .frame(minWidth: 26)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(workout.title ?? workout.sport ?? "Workout").font(.subheadline)
                     if let dur = workout.durationS {
-                        Text("\(dur / 60) min").font(.caption).foregroundStyle(.secondary)
+                        Text(PlanFormat.duration(dur)).font(.caption).foregroundStyle(SportStyle.muted)
                     }
                 }
                 Spacer()

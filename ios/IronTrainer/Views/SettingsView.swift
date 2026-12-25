@@ -24,25 +24,33 @@ struct SettingsView: View {
     @State private var scanning = false
     @State private var busy = false
     @State private var error: String?
+    @State private var confirmingSignOut = false
 
     var body: some View {
         NavigationStack {
             Form {
                 if auth.isSignedIn {
-                    Section("Connected") {
-                        LabeledContent("Server", value: auth.serverURL?.host() ?? "—")
-                        if let n = auth.athleteName { LabeledContent("Athlete", value: n) }
+                    Section {
+                        fact("Server", auth.serverURL?.host() ?? "Unknown")
+                        if let n = auth.athleteName { fact("Athlete", n) }
                         // Widget-data diagnostic: pinpoints whether a blank widget
                         // means "app never wrote the snapshot" or a widget-side issue.
-                        LabeledContent("Widget data", value: widgetDataStatus)
-                        // forgetPlan before signOut: the plan is now cached on
-                        // disk and auto-restored at launch, so signing out has to
-                        // drop it or the next launch shows the previous athlete's
-                        // plan to whoever pairs next.
-                        Button("Sign out", role: .destructive) {
-                            model.forgetPlan()
-                            auth.signOut()
-                        }
+                        fact("Widgets", widgetDataStatus)
+                        Button("Sign out", role: .destructive) { confirmingSignOut = true }
+                            .foregroundStyle(SportStyle.danger)
+                            .confirmationDialog("Sign out of Iron Trainer?",
+                                                isPresented: $confirmingSignOut, titleVisibility: .visible) {
+                                // forgetPlan before signOut: the cached plan would otherwise
+                                // reappear at launch for whoever pairs next.
+                                Button("Sign out", role: .destructive) {
+                                    model.forgetPlan()
+                                    auth.signOut()
+                                }
+                            } message: {
+                                Text("This removes the saved plan from this iPhone. You need a new pairing code to connect again.")
+                            }
+                    } header: {
+                        header("Connected")
                     }
                 } else {
                     Section {
@@ -55,23 +63,25 @@ struct SettingsView: View {
                             }
                         }
                     } header: {
-                        Text("Connect")
+                        header("Connect")
                     } footer: {
-                        Text("In the web app: Setup → Connect iOS app → scan the QR. Or enter the details below.")
+                        note("In the web app, open Settings and find Connect iOS app. Scan the code there, or enter the details below.")
                     }
 
-                    Section("Or enter manually") {
-                        TextField("Server URL (https://…)", text: $serverText)
+                    Section {
+                        TextField("Server address", text: $serverText, prompt: prompt("Server address (https://…)"))
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .keyboardType(.URL)
-                        TextField("Pairing code", text: $code)
+                        TextField("Pairing code", text: $code, prompt: prompt("Pairing code"))
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                         Button(busy ? "Connecting…" : "Connect") {
                             Task { await connect(server: serverText, code: code) }
                         }
                         .disabled(busy || serverText.isEmpty || code.isEmpty)
+                    } header: {
+                        header("Or enter the details")
                     }
                 }
 
@@ -104,9 +114,9 @@ struct SettingsView: View {
                             }
                         }
                 } header: {
-                    Text("Notifications")
+                    header("Notifications")
                 } footer: {
-                    Text("Local nudges only — check-in reminder Mondays at 8:00; morning brief daily at 6:45 with today's session, fuel, and the race countdown. Nothing runs in the background.")
+                    note("The reminder comes on Mondays at 8:00. The morning brief comes daily at 6:45 with the day's session, fuel and race countdown.")
                 }
 
                 Section {
@@ -115,15 +125,14 @@ struct SettingsView: View {
                     }
                     .pickerStyle(.segmented)
                 } header: {
-                    Text("Units")
+                    header("Units")
                 } footer: {
-                    Text("Applies to distances and run/bike paces when browsing the plan. Swim paces stay per 100 m.")
+                    note("Applies to distances and to run and bike paces in the plan. Swim paces stay per 100 m.")
                 }
 
                 Section {
                     if !health.isAvailable {
-                        Text("Apple Health isn’t available on this device.")
-                            .font(.footnote).foregroundStyle(.secondary)
+                        note("Apple Health isn’t available on this device.")
                     } else if health.needsRequest {
                         Button(healthBusy ? "Requesting…" : "Connect Apple Health") {
                             requestHealth()
@@ -133,8 +142,7 @@ struct SettingsView: View {
                         // Re-requesting won't re-present the sheet (iOS asks once
                         // per type), so guide the user to Health instead of a
                         // button that would silently do nothing.
-                        Text("Access requested. To change what Iron Trainer can read, open Health → Sharing → Apps → Iron Trainer.")
-                            .font(.footnote).foregroundStyle(.secondary)
+                        note("Access requested. To change what Iron Trainer can read, open the Health app, then Sharing, Apps, Iron Trainer.")
                     }
                     if health.isAvailable && !health.needsRequest && auth.isSignedIn {
                         Button(nativeSync.isSyncing ? "Syncing…" : "Sync now") {
@@ -142,58 +150,56 @@ struct SettingsView: View {
                         }
                         .disabled(nativeSync.isSyncing)
                         if let last = nativeSync.lastSync {
-                            Text("Last native sync: \(last.formatted(.relative(presentation: .named)))")
-                                .font(.footnote).foregroundStyle(.secondary)
+                            note("Last sync: \(last.formatted(.relative(presentation: .named)))")
                         }
                     }
+                    if let r = lastRecovery {
+                        note(recoveryLine(r))
+                    } else if auth.isSignedIn {
+                        note("No health data received yet.")
+                    }
                     if let e = nativeSync.lastError {
-                        Text("Sync error: \(e)").foregroundStyle(.red).font(.footnote)
+                        Text("Couldn’t sync. \(e)").foregroundStyle(SportStyle.danger).font(.footnote)
                     }
                     if let healthError {
-                        Text(healthError).foregroundStyle(.red).font(.footnote)
+                        Text(healthError).foregroundStyle(SportStyle.danger).font(.footnote)
                     }
                 } header: {
-                    Text("Apple Health")
+                    header("Apple Health")
                 } footer: {
-                    Text("Reads Sleep, HRV, resting heart rate, respiratory rate, wrist temperature, body mass and VO₂ max straight from Health to compute your daily readiness — replacing Health Auto Export. If a metric stays empty, turn it on in Health → Sharing → Iron Trainer. HRV needs an Apple Watch (Garmin doesn’t write HRV to Health).")
+                    note("Reads sleep, HRV, resting heart rate, respiratory rate, wrist temperature, body mass and VO₂ max for your daily readiness. Syncs when you open the app, and up to once an hour in the background. HRV needs an Apple Watch, because Garmin doesn’t write it to Health.")
                 }
 
                 Section {
-                    if let t = ingestToken {
-                        Text("Token created — shown once, copy it now.")
-                            .font(.footnote)
-                        Button("Copy header value (Bearer …)") {
-                            UIPasteboard.general.string = t.header
-                        }
-                        if let server = auth.serverURL {
-                            Button("Copy endpoint URL") {
-                                UIPasteboard.general.string =
-                                    server.appending(path: t.path).absoluteString
+                    DisclosureGroup("Health Auto Export app") {
+                        if let t = ingestToken {
+                            note("Access key created. It is shown only once, so copy it now.")
+                            Button("Copy Authorization header") {
+                                UIPasteboard.general.string = t.header
                             }
+                            if let server = auth.serverURL {
+                                Button("Copy URL") {
+                                    UIPasteboard.general.string =
+                                        server.appending(path: t.path).absoluteString
+                                }
+                            }
+                        } else {
+                            Button(ingestBusy ? "Working…" : "Create access key") {
+                                mintIngestToken()
+                            }
+                            .disabled(ingestBusy || !auth.isSignedIn)
                         }
-                    } else {
-                        Button(ingestBusy ? "Working…" : "Create ingest token") {
-                            mintIngestToken()
+                        if let ingestError {
+                            Text(ingestError).foregroundStyle(SportStyle.danger).font(.footnote)
                         }
-                        .disabled(ingestBusy || !auth.isSignedIn)
-                    }
-                    if let r = lastRecovery {
-                        Text(recoveryLine(r)).font(.footnote).foregroundStyle(.secondary)
-                    } else {
-                        Text("No health data received yet.")
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
-                    if let ingestError {
-                        Text(ingestError).foregroundStyle(.red).font(.footnote)
+                        note("Only needed if you don’t use Apple Health above. In Health Auto Export, open Automations and add a REST API. Paste the URL and header, select sleep, HRV and resting heart rate, choose JSON, aggregate by day and turn Summarize on.")
                     }
                 } header: {
-                    Text("Health Auto Export (legacy)")
-                } footer: {
-                    Text("The old path, kept during migration to native Apple Health above. Push sleep, HRV and resting heart rate from the Health Auto Export app: Automations → REST API, paste the URL and header, select the three metrics, JSON, aggregate by days, Summarize ON. Feeds your readiness call.")
+                    header("Other health sources")
                 }
 
                 if let error {
-                    Section { Text(error).foregroundStyle(.red).font(.footnote) }
+                    Section { Text(error).foregroundStyle(SportStyle.danger).font(.footnote) }
                 }
             }
             .navigationTitle("Settings")
@@ -224,6 +230,22 @@ struct SettingsView: View {
         }
     }
 
+    private func header(_ text: String) -> some View {
+        Text(text).foregroundStyle(SportStyle.muted)
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.footnote).foregroundStyle(SportStyle.muted)
+    }
+
+    private func prompt(_ text: String) -> Text {
+        Text(text).foregroundStyle(SportStyle.muted)
+    }
+
+    private func fact(_ label: String, _ value: String) -> some View {
+        LabeledContent(label) { Text(value).foregroundStyle(SportStyle.muted) }
+    }
+
     private var widgetDataStatus: String {
         guard let snapshot = SharedStore.read() else { return "not written yet" }
         return "updated " + snapshot.generatedAt.formatted(.relative(presentation: .named))
@@ -231,7 +253,7 @@ struct SettingsView: View {
 
     private func connect(server: String, code: String) async {
         guard let url = URL(string: server.trimmingCharacters(in: .whitespaces)) else {
-            error = "Invalid server URL."
+            error = "That server address isn’t valid."
             return
         }
         busy = true
@@ -285,11 +307,11 @@ struct SettingsView: View {
 
     private func recoveryLine(_ r: RecoveryDay) -> String {
         var bits: [String] = []
-        if let s = r.sleep_h { bits.append(String(format: "sleep %.1fh", s)) }
-        if let h = r.hrv_ms { bits.append(String(format: "HRV %.0fms", h)) }
-        if let b = r.rhr_bpm { bits.append(String(format: "RHR %.0f", b)) }
+        if let s = r.sleep_h { bits.append(String(format: "sleep %.1f h", s)) }
+        if let h = r.hrv_ms { bits.append(String(format: "HRV %.0f ms", h)) }
+        if let b = r.rhr_bpm { bits.append(String(format: "resting heart rate %.0f", b)) }
         let detail = bits.isEmpty ? "received" : bits.joined(separator: " · ")
-        return "Last push: \(r.date) — \(detail)"
+        return "Latest data, \(PlanFormat.dayText(r.date)): \(detail)"
     }
 
 }

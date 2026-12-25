@@ -45,6 +45,12 @@ enum PlanCache {
         return try? JSONDecoder().decode(TrainingPlan.self, from: data)
     }
 
+    /// When the cached plan was fetched.
+    static var savedAt: Date? {
+        guard let url else { return nil }
+        return try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date
+    }
+
     static func clear() {
         guard let url else { return }
         try? FileManager.default.removeItem(at: url)

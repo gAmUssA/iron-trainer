@@ -23,7 +23,7 @@ enum Quotes {
         "Race day is just a victory lap for training.",
         "Pain is temporary. Finish lines are forever.",
         "Strong is built in silence.",
-        "Don't count the days — make the days count.",
+        "Don't count the days. Make the days count.",
         "Anything is possible.",
     ]
 

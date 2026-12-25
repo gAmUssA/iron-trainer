@@ -1,15 +1,15 @@
-New: see your training week at a glance
+New: easier to read, and clearer when something goes wrong
 
-• A week strip sits on Today and at the top of the full plan. Swipe to change week. Each day has a dot for every planned sport.
-• Tap a day to jump to it in the plan. On a rest day you land on the next session.
+• If the app can't reach the server, your plan stays on screen and tells you how old it is. Pull down on Today to refresh.
+• Text and buttons have stronger contrast, and layouts hold together at very large text sizes.
+• Tap today's workout to open it. The workout screen starts with its title, key facts and intensity chart.
+• The weekly check-in shows Cancel and Check in at all times. Every answer is optional.
+• Signing out asks first.
 
 Test on device
-1. On Today, swipe the strip back and forward a few weeks. The dates and dots should match your plan.
-2. Tap a training day, then a rest day. The plan should open at that day, or at the next session.
-3. In the full plan, tap other days in the strip. The list should follow.
-4. Try a larger text size and dark mode. No date should be cut off.
-5. With VoiceOver on, move across the strip. Each day should be read as a date and its sports, or as rest.
-6. If you skipped the last build: Settings → Apple Health → "Sync now" fills in up to 180 days of missing data.
-
-Notes
-• Plan rows show two arrows, and the sport colours are pale in light mode. Both are known.
+1. Turn on Airplane Mode and pull down on Today. Your plan should stay, with a note about when it was saved. Turn it off and pull again.
+2. Send a workout to your Watch, then open the Workout app there.
+3. Add the Readiness widget to the Lock Screen. It should show Hard, Easy or Rest, not cut off.
+4. Try the largest accessibility text size and dark mode on Today, a workout, the check-in and Settings.
+5. With VoiceOver on, go through the check-in. Each score should be read with its question.
+6. If you skipped earlier builds: Settings → Apple Health → "Sync now" fills in up to 180 days of missing data.

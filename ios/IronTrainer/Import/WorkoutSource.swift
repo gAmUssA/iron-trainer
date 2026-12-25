@@ -27,8 +27,11 @@ enum NetworkError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .notSignedIn: return "Sign in to Iron Trainer first (Settings → Connect)."
-        case let .http(code): return "Server returned HTTP \(code)."
+        case .notSignedIn: return "Connect to Iron Trainer in Settings first."
+        case .http(401), .http(403): return "Your sign-in has expired. Pair again in Settings."
+        case let .http(code) where code >= 500:
+            return "Iron Trainer's server has a problem (error \(code)). Try again later."
+        case let .http(code): return "Iron Trainer's server refused the request (error \(code))."
         }
     }
 }
@@ -131,7 +134,7 @@ struct PlanNetworkSource {
                 if misses > 4 { throw e }
             }
             guard Date.now < deadline else {
-                throw CheckinFailed(message: "Check-in timed out — pull to refresh later.")
+                throw CheckinFailed(message: "The check-in is taking too long. Pull down to refresh later.")
             }
             try await Task.sleep(for: .seconds(2))
         }
