@@ -1,5 +1,6 @@
 package io.gamov.irontrainer.plan;
 
+import io.gamov.irontrainer.util.Errors;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.util.ArrayList;
@@ -48,7 +49,7 @@ public class PlanLlm {
         try {
             t = ai.adjust(profileJson, zonesJson, fitnessJson, io.gamov.irontrainer.util.PyJson.dumps(templateSeason));
         } catch (RuntimeException e) {
-            throw new Unavailable(e.toString());
+            throw new Unavailable(Errors.rootCause(e));
         }
         if (t == null) {
             throw new Unavailable("Model returned no season.");
@@ -88,7 +89,7 @@ public class PlanLlm {
         try {
             w = ai.generateWeek(weekJson, profileJson, contextJson);
         } catch (RuntimeException e) {
-            throw new Unavailable(e.toString());
+            throw new Unavailable(Errors.rootCause(e));
         }
         if (w == null || w.workouts() == null || w.workouts().isEmpty()) {
             throw new Unavailable("Model returned no workouts.");

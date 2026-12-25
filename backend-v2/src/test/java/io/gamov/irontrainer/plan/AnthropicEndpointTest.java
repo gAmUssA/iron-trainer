@@ -11,8 +11,10 @@ import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import io.gamov.irontrainer.athlete.Athlete;
@@ -98,6 +100,32 @@ class AnthropicEndpointTest {
             return Map.of();
         });
         return result.orTimeout(20, TimeUnit.SECONDS).join();
+    }
+
+    @Test
+    void readsRepliesWrappedInMarkdown() {
+        WireMockAnthropic.stubReply("""
+                ```json
+                {
+                  "summary": "fenced",
+                  "weeks": [
+                    {"weekIndex": 1, "weekStart": "2026-12-21", "phase": "base", "isRecovery": false,
+                     "focus": "Aerobic (Z1-Z2) ~60%, CTL {low}", "targetHours": 8.0, "targetTss": 440.0}
+                  ]
+                }
+                ```""");
+
+        assertEquals("fenced", adjust().get("summary"));
+    }
+
+    @Test
+    void anUnreadableReplyIsReportedWithoutItsText() {
+        WireMockAnthropic.stubReply("{\"summary\":\"private plan\",\"weeks\":\"none\"}");
+
+        String message = assertThrows(PlanLlm.Unavailable.class, this::adjust).getMessage();
+
+        assertFalse(message.contains("private plan"), message);
+        assertTrue(message.length() <= 303, message);
     }
 
     @Test

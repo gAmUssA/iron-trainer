@@ -24,7 +24,7 @@ public class WireMockAnthropic implements QuarkusTestResourceLifecycleManager {
     }
 
     static void stubReply(String json) {
-        String text = json.replace("\"", "\\\"");
+        String text = json.replace("\"", "\\\"").replace("\n", "\\n");
         wm.stubFor(post(urlPathEqualTo("/v1/messages")).willReturn(aResponse()
                 .withHeader("Content-Type", "application/json")
                 .withBody("{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"" + MODEL + "\","
