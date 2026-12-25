@@ -15,6 +15,10 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
+import io.gamov.irontrainer.athlete.Athlete;
+import io.gamov.irontrainer.jobs.JobRunner;
+import io.gamov.irontrainer.nutrition.NutritionLlm;
+import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.rest.client.reactive.QuarkusRestClientBuilder;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -25,6 +29,9 @@ import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,6 +44,12 @@ class AnthropicEndpointTest {
 
     @Inject
     PlanLlm llm;
+
+    @Inject
+    NutritionLlm nutrition;
+
+    @Inject
+    JobRunner jobs;
 
     @BeforeEach
     void reset() {
@@ -56,6 +69,35 @@ class AnthropicEndpointTest {
         WireMockAnthropic.wm.verify(1, postRequestedFor(urlPathEqualTo("/v1/messages"))
                 .withHeader("x-api-key", equalTo(WireMockAnthropic.KEY))
                 .withRequestBody(matchingJsonPath("$.model", equalTo(WireMockAnthropic.MODEL))));
+    }
+
+    /** The web app generates plans and nutrition in background jobs, outside any request. */
+    @Test
+    void bothClientsWorkInsideABackgroundJob() {
+        WireMockAnthropic.stubSeason();
+        assertEquals("from alt host", inJob(() -> adjust().get("summary")));
+
+        WireMockAnthropic.stubReply("{\"summary\":\"fuel\",\"items\":[]}");
+        assertEquals("fuel", inJob(() -> nutrition.generate("{}", "{}", "{}", "{}").summary()));
+    }
+
+    private Object inJob(Supplier<Object> call) {
+        CompletableFuture<Object> result = new CompletableFuture<>();
+        int athleteId = QuarkusTransaction.requiringNew().call(() -> {
+            Athlete a = new Athlete();
+            a.name = "AI job";
+            a.persist();
+            return a.id;
+        });
+        jobs.submit(athleteId, "ai-probe", () -> {
+            try {
+                result.complete(call.get());
+            } catch (RuntimeException e) {
+                result.completeExceptionally(e);
+            }
+            return Map.of();
+        });
+        return result.orTimeout(20, TimeUnit.SECONDS).join();
     }
 
     @Test
