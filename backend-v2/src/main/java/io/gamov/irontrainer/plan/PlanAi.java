@@ -48,7 +48,8 @@ public interface PlanAi {
             explicit power (W), pace (sec/km or sec/100m) or HR targets derived from \
             the athlete's thresholds. Name the HR zone in the description (e.g. 'Z2 \
             endurance'). Total duration should match the week's target_hours. Adapt to \
-            the athlete's current state in the context. Output the workouts as \
+            the athlete's current state in the context. Set sport to exactly one of Swim, \
+            Bike, Run, Brick or Strength, and leave rest days out. Output the workouts as \
             structured JSON.""")
     @UserMessage("""
             Week skeleton: {week}

@@ -94,3 +94,4 @@ convention existed (the greenfield build + the two shipped feature PRs).
 | [0069](0069-configurable-anthropic-endpoint.md) | Configurable Anthropic-compatible endpoint and model | Accepted |
 | [0070](0070-training-load-and-plan-rules.md) | Training load and plan rules | Accepted |
 | [0071](0071-ai-host-session-header.md) | Optional session header for the AI host | Accepted |
+| [0072](0072-ai-reply-limits.md) | Larger AI reply limit and checked sport names | Accepted |

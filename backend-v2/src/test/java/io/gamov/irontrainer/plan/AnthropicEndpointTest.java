@@ -25,6 +25,8 @@ import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -83,6 +85,40 @@ class AnthropicEndpointTest {
         } finally {
             other.stop();
         }
+    }
+
+    private List<Map<String, Object>> weekWith(String... sports) {
+        String workouts = Stream.of(sports)
+                .map(s -> "{\"date\":\"2027-01-04\",\"sport\":\"" + s + "\",\"durationSec\":14400,\"steps\":[]}")
+                .collect(Collectors.joining(","));
+        WireMockAnthropic.stubReply("{\"workouts\":[" + workouts + "]}");
+        return llm.generateWeekWorkouts("{}", "{}", "{}");
+    }
+
+    @Test
+    void sportNamesAreNormalisedSoTheSessionCapApplies() {
+        List<Map<String, Object>> week = weekWith("run", " BIKE ", "Swim", "brick", "strength", "rest");
+
+        assertEquals(List.of("Run", "Bike", "Swim", "Brick", "Strength"),
+                week.stream().map(w -> w.get("sport")).toList());
+        // The 4 h run is cut to the 2.5 h run limit.
+        assertEquals(9000, ((Number) PlanValidator.capWeekWorkouts(week).workouts().get(0).get("duration_s")).intValue());
+    }
+
+    @Test
+    void unknownSportsAndEmptyWeeksFallBack() {
+        assertThrows(PlanLlm.Unavailable.class, () -> weekWith("Run", "yoga"));
+        assertThrows(PlanLlm.Unavailable.class, () -> weekWith("Rest"));
+    }
+
+    @Test
+    void asksForEnoughTokensForAThinkingModel() {
+        WireMockAnthropic.stubSeason();
+
+        adjust();
+
+        WireMockAnthropic.wm.verify(1, postRequestedFor(urlPathEqualTo("/v1/messages"))
+                .withRequestBody(matchingJsonPath("$[?(@.max_tokens >= 16000)]")));
     }
 
     @Path("/ping")
