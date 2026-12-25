@@ -3,6 +3,7 @@ package io.gamov.irontrainer.nutrition;
 import dev.langchain4j.service.SystemMessage;
 import dev.langchain4j.service.UserMessage;
 import io.quarkiverse.langchain4j.RegisterAiService;
+import jakarta.enterprise.context.ApplicationScoped;
 import java.util.List;
 
 /** LangChain4j AI service for race-day nutrition — port of
@@ -12,6 +13,8 @@ import java.util.List;
  * prompt sentence differs from FastAPI ("Output the timeline as structured JSON"
  * vs "Output via the tool") because LangChain4j uses structured output, not
  * Anthropic tool-use — the timeline shape and safety clamps are unchanged. */
+// Not the default request scope: these calls also run in background jobs.
+@ApplicationScoped
 @RegisterAiService
 public interface NutritionAi {
 

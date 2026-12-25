@@ -3,6 +3,7 @@ package io.gamov.irontrainer.plan;
 import dev.langchain4j.service.SystemMessage;
 import dev.langchain4j.service.UserMessage;
 import io.quarkiverse.langchain4j.RegisterAiService;
+import jakarta.enterprise.context.ApplicationScoped;
 import java.util.List;
 
 /** LangChain4j AI service for season adaptation — port of
@@ -11,6 +12,8 @@ import java.util.List;
  * the model can only move things within safe bounds. Structured output →
  * {@link Season}. (The last prompt line differs from FastAPI — structured output
  * vs Anthropic tool-use — but the shape and safety clamps are unchanged.) */
+// Not the default request scope: these calls also run in background jobs.
+@ApplicationScoped
 @RegisterAiService
 public interface PlanAi {
 
