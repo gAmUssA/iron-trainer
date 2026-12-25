@@ -1,16 +1,19 @@
 name: backend-v2
 
-# Quarkus migration track. Paths-filtered so Java changes get their own gate
-# without burning minutes on Python/web/iOS pushes. Dev Services uses the
-# runner's Docker daemon for the Postgres testcontainer.
+# Paths-filtered to what goes into the production image, so docs and iOS pushes
+# skip it. Dev Services uses the runner's Docker daemon for Postgres.
 on:
   push:
     paths:
       - "backend-v2/**"
+      - "frontend/**"
+      - ".dockerignore"
       - ".github/workflows/backend-v2.yml"
   pull_request:
     paths:
       - "backend-v2/**"
+      - "frontend/**"
+      - ".dockerignore"
       - ".github/workflows/backend-v2.yml"
 
 jobs:
@@ -30,16 +33,12 @@ jobs:
       - name: JVM tests (Dev Services Postgres)
         run: ./mvnw -B test
 
-  native:
-    # The last Phase 0-1 spike item: GraalVM native image builds in CI
-    # (container build via Mandrel; ~have 16GB on ubuntu-latest runners).
-    # Deliberately after `test` — no point burning native minutes on red code.
+  image:
+    # Builds the exact image Railway deploys, then starts it. A failure in any
+    # Docker stage (SPA, JDK 25 augmentation, native compile, runtime) stops here.
     needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: backend-v2
     services:
       postgres:
         image: postgres:17
@@ -53,38 +52,26 @@ jobs:
           --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 21
-          cache: maven
-      - name: Native image build (tests already ran in the test job)
-        # Pin the Mandrel builder image by DIGEST (bean 42u0) — the SAME image the
-        # Railway Dockerfile uses (jdk-25, Quarkus 3.40.2.1's default). Bump both
-        # together on a Quarkus upgrade.
-        #
-        # SCOPE: this aligns the native-image COMPILER only. Maven and Quarkus
-        # augmentation run here on the runner's Temurin 21 (above); the Dockerfile
-        # runs them INSIDE the jdk-25 builder image, and CI never builds the
-        # Dockerfile at all (SPA injection, dependency:go-offline, runtime stage).
-        # So a JDK-25 augmentation failure or a Docker-stage failure still passes
-        # this job — "CI green ⇒ Railway-buildable" is NOT established here.
-        # Bean 6gcc (build + smoke-test the production Dockerfile in CI) closes that.
-        run: >-
-          ./mvnw -B package -Dnative -Dquarkus.native.container-build=true -DskipTests
-          -Dquarkus.native.builder-image=quay.io/quarkus/ubi9-quarkus-mandrel-builder-image@sha256:7467abce3f9600687d1da3ddb06d8989cfc417db6db2a410b49d605383ea60ec
-      - name: Smoke-run the binary against Postgres
-        env:
-          DATABASE_JDBC_URL: jdbc:postgresql://localhost:5432/iron
-          DATABASE_USERNAME: postgres
-          DATABASE_PASSWORD: iron
+      - name: Build the production image
+        run: docker build -f backend-v2/Dockerfile -t iron-trainer:ci .
+      - name: Start it against Postgres and load the web app
         run: |
-          ls -lh target/*-runner
-          code=0
-          timeout 15 ./target/*-runner || code=$?
-          # 124 = timeout killed a healthy running server; anything else
-          # (including a clean instant exit) is a startup failure.
-          test "$code" -eq 124
+          docker run -d --name app --network host \
+            -e DATABASE_URL=postgres://postgres:iron@localhost:5432/iron \
+            -e SESSION_SECRET=ci-smoke iron-trainer:ci
+          for _ in $(seq 1 30); do
+            if curl -sf http://localhost:8080/q/health; then
+              curl -sf http://localhost:8080/ -o index.html
+              asset=$(grep -oE '/assets/index-[^"]+\.js' index.html | head -1)
+              test -n "$asset" || { echo "FAIL: web app missing from image"; exit 1; }
+              curl -sf "http://localhost:8080$asset" -o /dev/null
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "FAIL: never became healthy"
+          docker logs app
+          exit 1
 
   # The FastAPI↔backend-v2 strangler parity gate was retired 2026-07-21, and the
   # whole FastAPI app + parity harness were deleted with the full decommission
