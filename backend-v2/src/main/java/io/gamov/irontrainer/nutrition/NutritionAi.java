@@ -3,6 +3,7 @@ package io.gamov.irontrainer.nutrition;
 import dev.langchain4j.service.SystemMessage;
 import dev.langchain4j.service.UserMessage;
 import io.quarkiverse.langchain4j.RegisterAiService;
+import io.quarkus.runtime.annotations.RegisterForReflection;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.util.List;
 
@@ -15,6 +16,8 @@ import java.util.List;
  * Anthropic tool-use — the timeline shape and safety clamps are unchanged. */
 // Not the default request scope: these calls also run in background jobs.
 @ApplicationScoped
+// The native build cannot read replies into the nested records without this.
+@RegisterForReflection
 @RegisterAiService
 public interface NutritionAi {
 
