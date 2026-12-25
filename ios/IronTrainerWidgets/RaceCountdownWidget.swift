@@ -26,9 +26,11 @@ private struct RaceCountdownView: View {
                 Text(inlineText(days: days))
             case .accessoryCircular:
                 VStack(spacing: 0) {
-                    Text(days >= 0 ? "\(days)" : "\(Image(systemName: "flag.checkered"))")
-                        .font(.system(.title2, design: .rounded).weight(.bold))
-                        .monospacedDigit()
+                    Group {
+                        if days >= 0 { Text("\(days)") } else { Image(systemName: "flag.checkered") }
+                    }
+                    .font(.system(.title2, design: .rounded).weight(.bold))
+                    .monospacedDigit()
                     Text(days >= 0 ? dayWord(days) : "done").font(.caption2)
                 }
             case .accessoryRectangular:

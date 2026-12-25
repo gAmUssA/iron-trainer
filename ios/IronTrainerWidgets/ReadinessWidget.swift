@@ -92,6 +92,7 @@ private struct ReadinessView: View {
             VStack(spacing: 1) {
                 Image(systemName: callGlyph(r.call))
                 Text(callWord(r.call, caps: false)).font(.caption).fontWeight(.semibold)
+                    .lineLimit(1).minimumScaleFactor(0.6)
             }
             .opacity(stale ? 0.6 : 1)
         case .accessoryRectangular:

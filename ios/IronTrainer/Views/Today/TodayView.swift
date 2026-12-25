@@ -175,12 +175,12 @@ struct TodayView: View {
         }.value
     }
 
-    /// Fetch today's readiness call. Best-effort: a failure keeps what is shown.
+    /// Fetch today's readiness call. A failure hides the banner, so an old call never passes for today's.
     @MainActor
     private func loadReadiness() async {
         guard let server = auth.serverURL, let bearer = auth.bearer else { return }
         let source = PlanNetworkSource(baseURL: server, bearer: bearer)
-        if let latest = await source.readinessToday() { readiness = latest }
+        readiness = await source.readinessToday()
     }
 
     /// The next planned session after today, for the rest-day card.
@@ -220,7 +220,7 @@ private struct ReadinessBanner: View {
                 .monospaced()
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
-                .background(tint.opacity(0.12), in: Capsule())
+                .background(tint.opacity(0.10), in: Capsule())
                 .foregroundStyle(tint)
             Text(readiness.reasons?.first ?? "")
                 .font(.caption)
@@ -346,6 +346,7 @@ private struct CheckinStorySheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+        .presentationBackground(Color(.systemGroupedBackground))
     }
 }
 
@@ -407,7 +408,7 @@ private struct RestDayCard: View {
         VStack(spacing: 10) {
             Image(systemName: "moon.zzz.fill")
                 .font(.system(size: 36))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(SportStyle.muted)
             Text("Rest day. Recover well.").font(.headline)
             if let next = nextSession, let date = next.date {
                 Text("Next up: \(next.title ?? next.sport ?? "workout") on \(PlanFormat.dayText(date))")

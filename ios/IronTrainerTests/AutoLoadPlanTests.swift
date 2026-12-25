@@ -147,6 +147,17 @@ final class AutoLoadPlanTests: XCTestCase {
         XCTAssertEqual(model.lastPlan?.workouts.first?.title, "New ride")
     }
 
+    func testCancelledRefreshSaysNothing() async {
+        PlanCache.write(TrainingPlan(meta: nil, workouts: [itw("Cached ride")]))
+        StubURLProtocol.handler = { _ in throw URLError(.cancelled) }
+        let model = ImportModel()
+
+        await model.loadPlan(from: source)
+
+        guard case .loadedPlan = model.state else { return XCTFail("the plan must stay") }
+        XCTAssertNil(model.staleNotice)
+    }
+
     func testDismissingAnErrorReturnsToThePlan() async {
         PlanCache.write(TrainingPlan(meta: nil, workouts: [itw("Cached ride")]))
         let model = ImportModel()
