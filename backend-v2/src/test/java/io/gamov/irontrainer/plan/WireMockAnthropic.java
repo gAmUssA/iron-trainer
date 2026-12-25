@@ -20,10 +20,15 @@ public class WireMockAnthropic implements QuarkusTestResourceLifecycleManager {
     static WireMockServer wm;
 
     static void stubSeason() {
+        stubReply("{\"summary\":\"from alt host\",\"weeks\":[]}");
+    }
+
+    static void stubReply(String json) {
+        String text = json.replace("\"", "\\\"");
         wm.stubFor(post(urlPathEqualTo("/v1/messages")).willReturn(aResponse()
                 .withHeader("Content-Type", "application/json")
                 .withBody("{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"" + MODEL + "\","
-                        + "\"content\":[{\"type\":\"text\",\"text\":\"{\\\"summary\\\":\\\"from alt host\\\",\\\"weeks\\\":[]}\"}],"
+                        + "\"content\":[{\"type\":\"text\",\"text\":\"" + text + "\"}],"
                         + "\"stop_reason\":\"end_turn\",\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}")));
     }
 
