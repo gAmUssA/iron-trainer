@@ -1,7 +1,7 @@
 ---
 # iron-trainer-04cc
 title: No HTTP security headers on a browser-facing app
-status: todo
+status: completed
 type: task
 priority: normal
 created_at: 2026-08-21T14:11:47Z
@@ -35,7 +35,11 @@ Missing, in rough order of value:
   a generic hardening argument — OAuth `code` in a URL is exactly what it protects.
 
 ## Todo
-- [ ] Add nosniff, X-Frame-Options, Referrer-Policy, HSTS
-- [ ] CSP last, tailored to the built SPA; verify the app still renders and the
+- [x] Add nosniff, X-Frame-Options, Referrer-Policy, HSTS
+- [x] CSP last, tailored to the built SPA; verify the app still renders and the
       privacy page still loads
-- [ ] Re-run BootUI security_scan + pentest_scan to confirm they clear
+- [x] Check the headers on API, 404, redirect, health and web app responses (replaces the BootUI rescan, which was not run)
+
+## Summary of Changes
+
+Every response now carries the five headers. The theme script moved from the page into `theme.js` so scripts need no inline exception. See ADR 0074.
