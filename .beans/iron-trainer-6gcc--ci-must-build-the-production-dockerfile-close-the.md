@@ -1,7 +1,7 @@
 ---
 # iron-trainer-6gcc
 title: CI must build the production Dockerfile (close the CI-green-vs-deploy gap)
-status: todo
+status: completed
 type: task
 priority: high
 created_at: 2026-08-16T20:50:49Z
@@ -25,16 +25,20 @@ green CI and a broken deploy — exactly the failure mode [[backend-v2-railway-d
 keeps hitting.
 
 ## Todo
-- [ ] Add a CI job that runs `docker build -f backend-v2/Dockerfile .` from the repo root
-- [ ] Smoke-run the resulting image against the Postgres service (reuse the existing
+- [x] Add a CI job that runs `docker build -f backend-v2/Dockerfile .` from the repo root
+- [x] Smoke-run the resulting image against the Postgres service (reuse the existing
       `timeout 15 ... test "$code" -eq 124` pattern from the native job)
-- [ ] Decide whether it replaces the current `native` job or runs alongside it — building
+- [x] Decide whether it replaces the current `native` job or runs alongside it — building
       the Dockerfile does a superset of that job's work, so keeping both likely wastes
       ~10 min per run
-- [ ] If kept separate, gate it (paths filter / merge-queue only) — a full native Docker
+- [x] If kept separate, gate it (paths filter / merge-queue only) — a full native Docker
       build is slow and should not run on every push
-- [ ] Once green, restore the "CI green ⇒ Railway-buildable" claim in ADR 0066 and the
+- [x] Once green, restore the "CI green ⇒ Railway-buildable" claim in ADR 0066 and the
       backend-v2.yml comment, both of which were deliberately narrowed in PR #116
 
 ## Why
 The whole point of 42u0 was the invariant, not the pin. The pin was the cheap half.
+
+## Summary of Changes
+
+The `image` job builds `backend-v2/Dockerfile`, starts the result against Postgres and loads the web app. It replaces the `native` job, which it fully covers, and also runs for frontend changes. See ADR 0073.
