@@ -24,6 +24,10 @@ final class ImportModel: ObservableObject {
     @Published private(set) var staleNotice: String?
     @Published private(set) var isRefreshing = false
 
+    /// The latest readiness answer, starting with the one saved for the widgets.
+    /// It can be for an earlier day: show it only when `isCall(for:)` today.
+    @Published private(set) var readiness = SharedStore.read()?.readiness
+
     /// The most recently loaded workout, kept so a failed schedule can return to
     /// the preview (to change the date) instead of dead-ending.
     private(set) var lastWorkout: ItwWorkout?
@@ -60,7 +64,9 @@ final class ImportModel: ObservableObject {
     /// launch can't resurrect workouts that no longer exist — the mirror of
     /// `adopt`, minus the screen state, which each caller reports differently.
     private func discardPlan() {
-        writeGen += 1                     // strand an in-flight readiness write
+        shownRequest = readinessRequests   // strand every readiness request in flight
+        savedRequest = readinessRequests
+        readiness = nil
         lastPlan = nil
         staleNotice = nil
         PlanCache.clear()
@@ -194,9 +200,11 @@ final class ImportModel: ObservableObject {
         }
     }
 
-    /// Bumped on every snapshot write so a slow readiness fetch from a superseded
-    /// write can't clobber a newer snapshot (overlapping loadPlan + refresh).
-    private var writeGen = 0
+    /// Readiness requests are numbered as they start. An answer is used only if no
+    /// later request has been answered, so one from before a health sync can't undo the one after it.
+    private var readinessRequests = 0
+    private var shownRequest = 0
+    private var savedRequest = 0
 
     /// Write the widget snapshot: the plan first (so a readiness-fetch failure
     /// never costs us the plan data), then re-write with today's readiness glance
@@ -204,18 +212,45 @@ final class ImportModel: ObservableObject {
     /// failed fetch keeps yesterday's call rather than blanking the widget. Each
     /// write reloads the timelines.
     private func writeWidgetSnapshot(_ plan: TrainingPlan, source: PlanNetworkSource) {
-        writeGen += 1
-        let gen = writeGen
         let carried = SharedStore.read()?.readiness
         SharedStore.write(WidgetSnapshot.build(from: plan, readiness: carried))
         WidgetCenter.shared.reloadAllTimelines()
-        Task {
-            guard let readiness = await source.readinessSnapshot() else { return }
-            // A newer write superseded us — don't clobber its snapshot.
-            guard writeGen == gen else { return }
-            SharedStore.write(WidgetSnapshot.build(from: plan, readiness: readiness))
-            WidgetCenter.shared.reloadAllTimelines()
-        }
+        Task { await refreshReadiness(from: source) }
+    }
+
+    /// Fetch today's call for the banner only: one request, so it isn't held up by
+    /// the extra numbers the widgets need. A failure keeps the call on screen.
+    func refreshReadinessCall(from source: PlanNetworkSource, now: Date = .now) async {
+        let (request, day) = startReadinessRequest(now: now)
+        guard let fresh = await source.readinessToday()?.glance(day: day) else { return }
+        show(fresh, from: request)
+    }
+
+    /// Fetch today's readiness for the banner and the widgets. A failure keeps
+    /// both as they are.
+    func refreshReadiness(from source: PlanNetworkSource, now: Date = .now) async {
+        let (request, day) = startReadinessRequest(now: now)
+        guard let fresh = await source.readinessSnapshot(day: day) else { return }
+        show(fresh, from: request)
+        guard request > savedRequest, let plan = lastPlan else { return }
+        savedRequest = request
+        guard SharedStore.read()?.readiness != fresh else { return }   // spare the widget reload budget
+        SharedStore.write(WidgetSnapshot.build(from: plan, readiness: fresh))
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    private func startReadinessRequest(now: Date) -> (request: Int, day: String) {
+        let day = TodayView.isoDay(now)
+        // Publishing the change also takes yesterday's call off a screen left open past midnight.
+        if let shown = readiness, !shown.isCall(for: day) { readiness = nil }
+        readinessRequests += 1
+        return (readinessRequests, day)
+    }
+
+    private func show(_ fresh: WidgetSnapshot.Readiness, from request: Int) {
+        guard request > shownRequest else { return }
+        shownRequest = request
+        readiness = fresh
     }
 
     /// Schedule every workout whose planned date is within the ±7-day window, up to
@@ -272,7 +307,7 @@ final class ImportModel: ObservableObject {
     /// already queued with the OS. Called on sign-out AND on re-pair (a new
     /// pairing is a new athlete even when the server URL is unchanged).
     ///
-    /// Both generation counters are bumped so a plan fetch or a readiness write
+    /// The request counters are advanced so a plan fetch or a readiness request
     /// still in flight against the OLD session can't repopulate anything after
     /// this returns.
     func forgetPlan() {

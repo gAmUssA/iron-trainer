@@ -168,6 +168,9 @@ final class NativeHealthSync: ObservableObject {
     @Published private(set) var lastSync: Date?
     @Published private(set) var lastError: String?
 
+    /// Runs after a sync that stored data, with the session that stored it.
+    var onStored: ((PlanNetworkSource) async -> Void)?
+
     private init() {}
 
     private var baseURL: URL? {
@@ -205,6 +208,15 @@ final class NativeHealthSync: ObservableObject {
     /// next sync retries the same window.
     func sync() async {
         guard !isSyncing, let baseURL, let bearer else { return }
+        // Outside storeWindow, so a slow answer here can't block the next sync.
+        // A re-pair during the POST must not fetch the old account's readiness.
+        if await storeWindow(baseURL: baseURL, bearer: bearer), self.bearer == bearer {
+            await onStored?(PlanNetworkSource(baseURL: baseURL, bearer: bearer))
+        }
+    }
+
+    /// Returns whether the server stored anything.
+    private func storeWindow(baseURL: URL, bearer: String) async -> Bool {
         isSyncing = true
         defer { isSyncing = false }
         do {
@@ -218,11 +230,12 @@ final class NativeHealthSync: ObservableObject {
             guard !records.isEmpty else {
                 lastSync = Date()
                 lastError = nil
-                return
+                return false
             }
             let stored = try await HealthIngestClient(baseURL: baseURL, bearer: bearer).post(records)
             if stored == 0 {
                 lastError = "The server saved no data. Your sign-in may have expired, so pair again."
+                return false
             } else {
                 lastSync = Date()
                 lastError = nil
@@ -231,9 +244,11 @@ final class NativeHealthSync: ObservableObject {
                    self.bearer == bearer {
                     UserDefaults.standard.set(started, forKey: Self.lastFullSyncKey)
                 }
+                return true
             }
         } catch {
             lastError = Self.message(for: error)
+            return false
         }
     }
 

@@ -168,21 +168,14 @@ struct PlanNetworkSource {
     /// Assemble the render-ready readiness glance for the widget snapshot from
     /// readiness/today (+ latest pmc + latest recovery). Best-effort: any missing
     /// piece is left nil, and no readiness at all means the widget shows its
-    /// placeholder — the plan snapshot is written independently.
-    func readinessSnapshot() async -> WidgetSnapshot.Readiness? {
+    /// placeholder — the plan snapshot is written independently. `day` is the
+    /// day of asking, so an answer that lands after midnight is not taken for the new day's.
+    func readinessSnapshot(day: String) async -> WidgetSnapshot.Readiness? {
         async let readinessF = readinessToday()
         async let recoveryF = latestRecovery()
         async let pmcF = pmcLatest()
         let (readiness, recovery, pmc) = await (readinessF, recoveryF, pmcF)
-        guard let r = readiness else { return nil }
-        let c = Calendar.current.dateComponents([.year, .month, .day], from: .now)
-        return WidgetSnapshot.Readiness(
-            call: r.call, level: r.level,
-            hrvMs: recovery?.hrv_ms, rhrBpm: recovery?.rhr_bpm,
-            ctl: pmc?.ctl, atl: pmc?.atl, tsb: pmc?.tsb,
-            reason: r.reasons?.first,
-            day: String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
-        )
+        return readiness?.glance(day: day, recovery: recovery, pmc: pmc)
     }
 
     /// Mint a bearer token for the Health Auto Export automation (shown once).
@@ -273,6 +266,17 @@ struct ReadinessToday: Decodable, Equatable {
     let level: String?
     // Optional: the insufficient_data/partial shape omits `reasons` entirely.
     let reasons: [String]?
+
+    /// The render-ready form the banner and the widgets share.
+    func glance(day: String, recovery: RecoveryDay? = nil, pmc: PmcRow? = nil) -> WidgetSnapshot.Readiness {
+        WidgetSnapshot.Readiness(
+            call: status == "ok" ? call : nil, level: level,
+            hrvMs: recovery?.hrv_ms, rhrBpm: recovery?.rhr_bpm,
+            ctl: pmc?.ctl, atl: pmc?.atl, tsb: pmc?.tsb,
+            reason: reasons?.first,
+            day: day
+        )
+    }
 }
 
 /// The narrated result of a weekly check-in (subset of the API payload).

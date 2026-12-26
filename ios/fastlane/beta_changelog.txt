@@ -1,6 +1,7 @@
 New: easier to read, and clearer when something goes wrong
 
 • If the app can't reach the server, your plan stays on screen and tells you how old it is. Pull down on Today to refresh.
+• Today shows your readiness as soon as the app opens, and updates it after new Apple Health data is sent.
 • Text and buttons have stronger contrast, and layouts hold together at very large text sizes.
 • Tap today's workout to open it. The workout screen starts with its title, key facts and intensity chart.
 • The weekly check-in shows Cancel and Check in at all times. Every answer is optional.
