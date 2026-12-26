@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -468,19 +469,21 @@ public class WhoopSync {
 
     /** Upsert with source precedence. Returns {written, skipped}.
      *
-     * <p>Per-row read-modify-write is fine here: a full backfill is a few thousand
-     * rows and the incremental run is a handful. This never approaches the ~27k
-     * round-trips that forced the ZIP importer's delete+batch-insert workaround. */
+     * <p>The stored rows are read in one query before any write. A lookup per row
+     * put a five-year sync past the 60 s transaction limit on a remote database. */
     int[] upsert(int aid, List<WhoopCycle> rows) {
         int written = 0;
         int skipped = 0;
         String now = PyJson.utcNowIso();
+        Map<String, WhoopCycle> storedByDate = storedBetweenFirstAndLastDate(aid, rows);
         for (WhoopCycle incoming : rows) {
-            WhoopCycle stored = WhoopCycle.findById(new WhoopCycle.PK(aid, incoming.date));
+            WhoopCycle stored = storedByDate.get(incoming.date);
             if (stored == null) {
                 incoming.athleteId = aid;
                 incoming.updatedAt = now;
                 incoming.persist();
+                // A later row for this date must be judged against this one.
+                storedByDate.put(incoming.date, incoming);
                 written++;
                 continue;
             }
@@ -522,6 +525,28 @@ public class WhoopSync {
             written++;
         }
         return new int[] {written, skipped};
+    }
+
+    /** This athlete's stored rows from the earliest to the latest incoming date,
+     * by date. A range, because a sync window is contiguous and the primary key
+     * serves it; ISO dates sort the same as text and as dates. */
+    private static Map<String, WhoopCycle> storedBetweenFirstAndLastDate(
+            int aid, List<WhoopCycle> rows) {
+        Map<String, WhoopCycle> byDate = new HashMap<>();
+        if (rows.isEmpty()) {
+            return byDate;
+        }
+        String first = rows.get(0).date;
+        String last = first;
+        for (WhoopCycle row : rows) {
+            if (row.date.compareTo(first) < 0) first = row.date;
+            if (row.date.compareTo(last) > 0) last = row.date;
+        }
+        for (WhoopCycle stored : WhoopCycle.<WhoopCycle>list(
+                "athleteId = ?1 and date >= ?2 and date <= ?3", aid, first, last)) {
+            byDate.put(stored.date, stored);
+        }
+        return byDate;
     }
 
     /** Copy non-null metrics onto the stored row.
