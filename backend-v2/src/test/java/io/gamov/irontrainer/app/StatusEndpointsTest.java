@@ -8,16 +8,110 @@ import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 
+import io.gamov.irontrainer.DbWork;
+import io.gamov.irontrainer.athlete.Athlete;
+import io.gamov.irontrainer.auth.BearerAuthFilter;
+import io.gamov.irontrainer.auth.DeviceToken;
 import io.gamov.irontrainer.auth.SessionCookie;
+import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.response.Response;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 /** The app-level tail ported from FastAPI: /api/health, /api/status, /api/me,
  * /api/auth/logout, /api/athlete. */
 @QuarkusTest
 class StatusEndpointsTest {
+
+    private static final String TOKEN = "status-endpoints-read-token";
+
+    private Integer seededAthlete;
+
+    @AfterEach
+    void removeSeededAthlete() {
+        if (seededAthlete != null) {
+            QuarkusTransaction.requiringNew().run(() -> {
+                DeviceToken.delete("athleteId", seededAthlete);
+                Athlete.deleteById(seededAthlete);
+            });
+            seededAthlete = null;
+        }
+    }
+
+    /** An athlete with every profile and race field set, reachable by TOKEN. */
+    private void seedAthlete() {
+        seededAthlete = QuarkusTransaction.requiringNew().call(() -> {
+            Athlete a = new Athlete();
+            a.name = "Read Only";
+            a.stravaAthleteId = 77001L;
+            a.ftp = 250.0;
+            a.thresholdHr = 165;
+            a.maxHr = 185;
+            a.thresholdPaceRun = 300.0;
+            a.cssSwim = 95.0;
+            a.weeklyHoursTarget = 9.5;
+            a.bodyWeightKg = 72.5;
+            a.gelCarbG = 25.0;
+            a.sweatRateLH = 0.8;
+            a.giTolerance = "normal";
+            a.updatedAt = "2025-03-04T05:06:07+00:00";
+            a.stravaRefreshToken = "refresh";
+            a.raceName = "Test Race";
+            a.raceDate = "2025-09-26";
+            a.raceDistance = "70.3";
+            a.persist();
+            DeviceToken t = new DeviceToken();
+            t.athleteId = a.id;
+            t.name = "d";
+            t.tokenHash = BearerAuthFilter.sha256(TOKEN);
+            t.persist();
+            return a.id;
+        });
+    }
+
+    /** GET as the seeded athlete must return exactly this body, using only the
+     * token lookup and the athlete read, with no transaction to end. */
+    private static void assertReadOnlyGet(String path, String expectedBody) {
+        AtomicReference<String> body = new AtomicReference<>();
+        DbWork work = DbWork.of(() -> body.set(
+                given().header("Authorization", "Bearer " + TOKEN)
+                        .when().get(path)
+                        .then().statusCode(200).extract().asString()));
+        org.junit.jupiter.api.Assertions.assertEquals(expectedBody, body.get(), path);
+        org.junit.jupiter.api.Assertions.assertEquals(new DbWork(2, 0), work, path);
+    }
+
+    @Test
+    void statusReadsTheAthleteWithoutATransaction() {
+        seedAthlete();
+        assertReadOnlyGet("/api/status",
+                "{\"version\":\"0.1.0\","
+                        + "\"race\":{\"name\":\"Test Race\",\"date\":\"2025-09-26\",\"distance\":\"70.3\"},"
+                        + "\"strava_configured\":true,\"anthropic_configured\":false,"
+                        + "\"auth_required\":false,\"authenticated\":true}");
+    }
+
+    @Test
+    void meReadsTheAthleteWithoutATransaction() {
+        seedAthlete();
+        assertReadOnlyGet("/api/me",
+                "{\"authenticated\":true,\"auth_required\":false,"
+                        + "\"athlete\":{\"name\":\"Read Only\",\"strava_athlete_id\":77001}}");
+    }
+
+    @Test
+    void athleteProfileReadsTheAthleteWithoutATransaction() {
+        seedAthlete();
+        assertReadOnlyGet("/api/athlete",
+                "{\"connected\":true,\"profile\":{\"strava_athlete_id\":77001,\"name\":\"Read Only\","
+                        + "\"ftp\":250.0,\"threshold_hr\":165,\"max_hr\":185,\"threshold_pace_run\":300.0,"
+                        + "\"css_swim\":95.0,\"weekly_hours_target\":9.5,\"body_weight_kg\":72.5,"
+                        + "\"gel_carb_g\":25.0,\"sweat_rate_l_h\":0.8,\"gi_tolerance\":\"normal\","
+                        + "\"updated_at\":\"2025-03-04T05:06:07+00:00\"}}");
+    }
 
     @Test
     void healthLiveness() {

@@ -197,7 +197,9 @@ struct PlanNetworkSource {
 
     /// Latest ingested recovery row — the "is my phone actually pushing?" check.
     func latestRecovery() async -> RecoveryDay? {
+        // days is a row limit, newest first: 1 is the latest row, not "today only".
         let url = baseURL.appending(path: "/api/health/recovery")
+            .appending(queryItems: [URLQueryItem(name: "days", value: "1")])
         guard let (data, resp) = try? await session.data(for: authedRequest(url, bearer: bearer)),
               (resp as? HTTPURLResponse)?.statusCode == 200,
               let out = try? JSONDecoder().decode(RecoveryDays.self, from: data)

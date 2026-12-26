@@ -30,8 +30,10 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.jboss.logging.Logger;
 
@@ -96,12 +98,48 @@ public class PlanResource {
             out.put("recent", null);
             return out;
         }
-        List<PlannedWorkout> workouts = PlannedWorkout.forPlan(aid, plan.id);
-        // repo.list_activities() default: non-duplicate only.
-        List<Activity> acts = Activity.list(
-                "athleteId = ?1 and (isDuplicate = 0 or isDuplicate is null) order by startDate", aid);
+        List<Compliance.Planned> workouts = complianceWorkouts(aid, plan.id);
+        List<Compliance.Actual> acts = matchedActivities(aid, workouts);
         out.put("weeks", Compliance.byWeek(workouts, acts));
         out.put("recent", Compliance.recent(workouts, acts, LocalDate.now(), 21));
+        return out;
+    }
+
+    /** The plan's workouts in PlannedWorkout.forPlan order, without the text columns. */
+    private static List<Compliance.Planned> complianceWorkouts(int aid, int planId) {
+        List<Object[]> rows = PlannedWorkout.getEntityManager()
+                .createQuery("select w.date, w.plannedTss, w.durationS, w.status, w.matchedActivityId"
+                        + " from PlannedWorkout w where w.athleteId = ?1 and w.planId = ?2"
+                        + " order by w.date, w.id", Object[].class)
+                .setParameter(1, aid).setParameter(2, planId).getResultList();
+        List<Compliance.Planned> out = new ArrayList<>(rows.size());
+        for (Object[] r : rows) {
+            out.add(new Compliance.Planned((String) r[0], (Double) r[1], (Integer) r[2], (String) r[3],
+                    (Long) r[4]));
+        }
+        return out;
+    }
+
+    /** The activities the workouts are matched to. A match later flagged duplicate is
+     * left out, so it counts as zero, as it does with the full non-duplicate list. */
+    private static List<Compliance.Actual> matchedActivities(int aid, List<Compliance.Planned> workouts) {
+        Set<Long> ids = new LinkedHashSet<>();
+        for (Compliance.Planned w : workouts) {
+            if (w.matchedActivityId() != null) {
+                ids.add(w.matchedActivityId());
+            }
+        }
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        List<Object[]> rows = Activity.getEntityManager()
+                .createQuery("select a.id, a.tss, a.movingTime from Activity a where a.athleteId = ?1"
+                        + " and (a.isDuplicate = 0 or a.isDuplicate is null) and a.id in ?2", Object[].class)
+                .setParameter(1, aid).setParameter(2, ids).getResultList();
+        List<Compliance.Actual> out = new ArrayList<>(rows.size());
+        for (Object[] r : rows) {
+            out.add(new Compliance.Actual((Long) r[0], (Double) r[1], (Integer) r[2]));
+        }
         return out;
     }
 
@@ -290,7 +328,8 @@ public class PlanResource {
             List<PlannedWorkout> wos = PlannedWorkout.forPlan(aid, planId);
             List<Activity> acts = Activity.list(
                     "athleteId = ?1 and (isDuplicate = 0 or isDuplicate is null) order by startDate", aid);
-            Map<String, Object> comp = Compliance.recent(wos, acts, today, 21);
+            Map<String, Object> comp = Compliance.recent(
+                    Compliance.Planned.of(wos), Compliance.Actual.of(acts), today, 21);
             MetricDaily last = MetricDaily.find("athleteId = ?1 order by date desc", aid).firstResult();
             return new Object[] {comp, formFlag(last == null ? null : last.tsb)};
         });
