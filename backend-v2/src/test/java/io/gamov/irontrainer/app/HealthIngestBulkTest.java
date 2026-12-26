@@ -15,6 +15,9 @@ import io.quarkus.test.junit.TestProfile;
 import io.restassured.response.ValidatableResponse;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -23,6 +26,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import javax.sql.DataSource;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.AfterEach;
@@ -30,12 +34,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /** POST /api/health/ingest writes a payload's days together: merge rules, isolation of
- * a bad day, concurrent posts, and a bound on the statements it runs. */
+ * a bad day, concurrent posts, lost connections, and a bound on the statements it runs. */
 @QuarkusTest
 @TestProfile(HealthIngestBulkTest.Profile.class)
 class HealthIngestBulkTest {
 
     static final int AID = 6055;
+    static final int POOL_SIZE = 5;
     static final String TOKEN = "health-ingest-bulk-token";
     static final LocalDate FIRST = LocalDate.of(2025, 1, 1);
 
@@ -43,7 +48,8 @@ class HealthIngestBulkTest {
         @Override
         public Map<String, String> getConfigOverrides() {
             return Map.of("irontrainer.auth-required", "true",
-                    "quarkus.hibernate-orm.statistics", "true");
+                    "quarkus.hibernate-orm.statistics", "true",
+                    "quarkus.datasource.jdbc.max-size", String.valueOf(POOL_SIZE));
         }
     }
 
@@ -52,6 +58,9 @@ class HealthIngestBulkTest {
 
     @Inject
     SessionFactory sessions;
+
+    @Inject
+    DataSource dataSource;
 
     @BeforeEach
     void seed() {
@@ -69,6 +78,8 @@ class HealthIngestBulkTest {
 
     @AfterEach
     void cleanUp() {
+        sql("DROP TRIGGER IF EXISTS drop_connection ON daily_recovery");
+        sql("DROP FUNCTION IF EXISTS drop_connection()");
         sql("DROP TRIGGER count_ingest_write ON daily_recovery");
         sql("DROP FUNCTION count_ingest_write()");
         sql("DROP SEQUENCE ingest_writes");
@@ -157,6 +168,69 @@ class HealthIngestBulkTest {
     }
 
     @Test
+    void onlyNewDaysUseAnId() {
+        post(payload(metric("resting_heart_rate", 5, 48))).body("days", is(5));
+        long lastId = number("SELECT last_value FROM daily_recovery_id_seq");
+        String ids = text("SELECT string_agg(id::text, ',' ORDER BY date) FROM daily_recovery WHERE athlete_id = "
+                + AID);
+
+        post(payload(metric("resting_heart_rate", 7, 50))).body("days", is(7));
+
+        assertEquals(lastId + 2, number("SELECT last_value FROM daily_recovery_id_seq"));
+        assertEquals(ids, text("SELECT string_agg(id::text, ',' ORDER BY date) FROM daily_recovery "
+                + "WHERE rhr_bpm = 50 AND date < '2025-01-06' AND athlete_id = " + AID));
+        assertEquals(7, count("daily_recovery", "rhr_bpm = 50"));
+    }
+
+    @Test
+    void aDroppedConnectionIsRetriedWithAllDays() {
+        dropConnectionsWhen("last_value = 1", false);
+        post(payload(metric("resting_heart_rate", 60, 48))).body("ok", is(true)).body("days", is(60));
+        assertEquals(60, count("daily_recovery"));
+        assertEquals(2, number("SELECT last_value FROM ingest_writes"));
+    }
+
+    @Test
+    void aRestartThatKillsEveryPooledConnectionLosesNoDays() throws Exception {
+        dropConnectionsWhen("last_value = 1", true);
+        eachPooledConnection(c -> { });
+        try {
+            post(payload(metric("resting_heart_rate", 60, 48))).body("ok", is(true)).body("days", is(60));
+        } finally {
+            // Using a dead connection once removes it, so later tests get a clean pool.
+            eachPooledConnection(c -> {
+                try (Statement st = c.createStatement()) {
+                    st.execute("SELECT 1");
+                } catch (SQLException dead) {
+                    assertEquals("57P01", dead.getSQLState());
+                }
+            });
+        }
+        assertEquals(60, count("daily_recovery"));
+    }
+
+    @Test
+    void aDatabaseThatKeepsFailingStopsTheIngest() {
+        dropConnectionsWhen("true", false);
+        post(payload(metric("resting_heart_rate", 60, 48))).body("ok", is(true)).body("days", is(0));
+        assertEquals(0, count("daily_recovery"));
+        // One write and one retry per connection the pool can hold, not one per day.
+        assertEquals(1 + POOL_SIZE, number("SELECT last_value FROM ingest_writes"));
+    }
+
+    @Test
+    void losingTheDatabaseDuringThePerDayRetryKeepsWhatIsStored() {
+        // The bulk write fails on the bad last day before it reaches the trigger.
+        dropConnectionsWhen("last_value > 2", false);
+        post(payload(metric("resting_heart_rate", 9, 48),
+                "{\"name\":\"heart_rate_variability\",\"data\":[{\"date\":\"2025-01-10\",\"qty\":60,"
+                        + "\"source\":\"bad\\u0000source\"}]}"))
+                .body("ok", is(true)).body("days", is(2));
+        assertEquals(2, count("daily_recovery"));
+        assertEquals(2 + 1 + POOL_SIZE, number("SELECT last_value FROM ingest_writes"));
+    }
+
+    @Test
     void anUnauthenticatedPostStoresNothingAndStillSucceeds() {
         given().contentType("application/json").body(payload(metric("resting_heart_rate", 3, 48)))
                 .post("/api/health/ingest")
@@ -213,6 +287,39 @@ class HealthIngestBulkTest {
         assertEquals(rounds * metrics.length, number("SELECT last_value FROM ingest_writes"));
     }
 
+    private interface ConnectionUse {
+        void accept(Connection c) throws SQLException;
+    }
+
+    /** Holds as many connections as the pool allows at once, so each is a different one. */
+    private void eachPooledConnection(ConnectionUse use) throws SQLException {
+        List<Connection> held = new ArrayList<>();
+        try {
+            for (int i = 0; i < POOL_SIZE; i++) {
+                held.add(dataSource.getConnection());
+            }
+            for (Connection c : held) {
+                use.accept(c);
+            }
+        } finally {
+            for (Connection c : held) {
+                c.close();
+            }
+        }
+    }
+
+    /** Ends the writing database session during a write, and first every other one when
+     * {@code all}. Runs after the counting trigger, because triggers fire in name order. */
+    private void dropConnectionsWhen(String condition, boolean all) {
+        String others = "PERFORM pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = current_database()"
+                + " AND backend_type = ''client backend'' AND pid <> pg_backend_pid(); ";
+        sql("CREATE FUNCTION drop_connection() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN IF (SELECT " + condition
+                + " FROM ingest_writes) THEN " + (all ? others : "")
+                + "PERFORM pg_terminate_backend(pg_backend_pid()); END IF; RETURN NULL; END'");
+        sql("CREATE TRIGGER drop_connection BEFORE INSERT ON daily_recovery "
+                + "FOR EACH STATEMENT EXECUTE FUNCTION drop_connection()");
+    }
+
     private static ValidatableResponse post(String body) {
         return given().header("Authorization", "Bearer " + TOKEN).contentType("application/json").body(body)
                 .post("/api/health/ingest").then().statusCode(200).body("days", notNullValue());
@@ -243,6 +350,10 @@ class HealthIngestBulkTest {
     private long number(String query) {
         return QuarkusTransaction.requiringNew()
                 .call(() -> ((Number) em.createNativeQuery(query).getSingleResult()).longValue());
+    }
+
+    private String text(String query) {
+        return QuarkusTransaction.requiringNew().call(() -> (String) em.createNativeQuery(query).getSingleResult());
     }
 
     private long count(String table) {
