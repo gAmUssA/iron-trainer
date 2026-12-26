@@ -211,8 +211,9 @@ final class NativeHealthSync: ObservableObject {
             let started = Date()
             let lastFullSync = UserDefaults.standard.object(forKey: Self.lastFullSyncKey) as? Date
             let days = Self.windowDays(lastFullSync: lastFullSync, now: started)
-            let (quantities, sleep) = try await reader.recentSamples(days: days)
-            let records = NightAssembler.assemble(sleep: sleep, quantities: quantities)
+            let window = SyncWindow(days: days, now: started)
+            let (quantities, sleep) = try await reader.recentSamples(in: window)
+            let records = window.records(sleep: sleep, quantities: quantities)
             // Nothing to send is not an error, but it is not a full sync either: denied
             // read access looks exactly like this.
             guard !records.isEmpty else {
