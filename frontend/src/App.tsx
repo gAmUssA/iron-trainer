@@ -176,15 +176,19 @@ export default function App() {
   }, [loadData]);
 
   useEffect(() => {
-    api
-      .status()
-      .then((st) => {
-        setStatus(st);
-        if (!st.auth_required || st.authenticated) {
-          loadData().catch((e) => setError(String(e)));
-        }
-      })
-      .catch((e) => setError(String(e)));
+    // Data starts alongside status to save a round trip. A signed-out visitor's
+    // data calls 401, so a data error only counts once status allows the data.
+    const st = api.status();
+    const data = loadData();
+    st.then(setStatus).catch((e) => setError(String(e)));
+    data.catch((e) =>
+      st.then(
+        (s) => {
+          if (!s.auth_required || s.authenticated) setError(String(e));
+        },
+        () => undefined,
+      ),
+    );
   }, [loadData]);
 
   function launchTour() {
