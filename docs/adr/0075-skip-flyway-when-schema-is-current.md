@@ -26,8 +26,8 @@ come from Flyway's own parser and checksum code.
 
 It is a `FlywayConfigurationCustomizer`, which Quarkus calls at the point where it would run
 Flyway itself: before Hibernate, the startup observers and the HTTP port. A startup observer was
-tried first. It let Hibernate connect before the migrations, and an unreachable database then
-took 31 seconds to fail the boot instead of 10.
+tried first. Hibernate still connected at boot then, so it went before the migrations, and an
+unreachable database took 31 seconds to fail the boot instead of 10.
 
 It skips Flyway only when every row matches a bundled migration and every bundled migration is
 either in the table or covered by the baseline row. Anything else runs a normal
