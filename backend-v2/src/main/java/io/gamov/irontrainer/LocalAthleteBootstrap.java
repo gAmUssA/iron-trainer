@@ -39,10 +39,8 @@ public class LocalAthleteBootstrap {
     @jakarta.inject.Inject
     EntityManager em;
 
-    /** Runs late so Flyway has finished creating the schema. Quarkus performs
-     * migrate-at-start from its own StartupEvent observer; an observer without an
-     * explicit priority could otherwise run first and hit a table that does not
-     * exist yet. */
+    /** Runs after every other startup observer. The schema exists by then: SchemaMigration
+     * finishes before any of them. */
     @Transactional
     void onStart(@Observes @Priority(Integer.MAX_VALUE) StartupEvent ev) {
         // Read at runtime rather than field-injected, so a native image doesn't bake

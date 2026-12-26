@@ -40,10 +40,10 @@ in-memory and streamed), so no volume is needed.
 
 ### 2. Migrations ARE auto-applied in production
 
-Flyway runs on every boot, in every profile. `quarkus.flyway.migrate-at-start=true` in
-`application.properties` carries **no profile prefix**, and `%prod.` sets
-`baseline-on-migrate=true` / `baseline-version=2` — settings that only mean anything
-if Flyway is running in prod. Add a versioned migration under
+Every boot, in every profile, checks the schema before the port opens and runs Flyway if
+anything differs from the migrations in the build (`SchemaMigration`, ADR 0075).
+`quarkus.flyway.migrate-at-start` is `false` because that class starts Flyway instead.
+`%prod.` sets `baseline-on-migrate=true` / `baseline-version=2`. Add a versioned migration under
 `backend-v2/src/main/resources/db/migration/` and the next deploy applies it.
 
 Observed on 2026-08-21, three consecutive deploys:
@@ -71,12 +71,11 @@ Migrating schema "public" to version "N - <name>"     # applied on this boot
 ```
 or
 ```
-Current version of schema "public": N
-Schema "public" is up to date. No migration necessary.   # already applied, N must match
+Schema is up to date at version N. No migration necessary.   # already applied, N must match
 ```
 
 **Absence of both is not success.** It reads the same whether the migration was
-already applied, Flyway never started, the container never booted, or the logs are
+already applied, the check never ran, the container never booted, or the logs are
 simply unavailable — and this is a service where a failed boot leaves the *previous*
 image serving happily. Treat a log with neither line as unverified and go look, rather
 than inferring "already applied" from silence.
