@@ -42,7 +42,8 @@ in-memory and streamed), so no volume is needed.
 
 Every boot, in every profile, checks the schema before the port opens and runs Flyway if
 anything differs from the migrations in the build (`SchemaMigration`, ADR 0075).
-`quarkus.flyway.migrate-at-start` is `false` because that class starts Flyway instead.
+To go back to a full Flyway run on every boot, set `QUARKUS_FLYWAY_MIGRATE_AT_START=true`;
+`false` turns migrations at boot off.
 `%prod.` sets `baseline-on-migrate=true` / `baseline-version=2`. Add a versioned migration under
 `backend-v2/src/main/resources/db/migration/` and the next deploy applies it.
 
@@ -73,11 +74,16 @@ or
 ```
 Schema is up to date at version N. No migration necessary.   # already applied, N must match
 ```
+or, with `QUARKUS_FLYWAY_MIGRATE_AT_START=true`,
+```
+Current version of schema "public": N
+Schema "public" is up to date. No migration necessary.
+```
 
-**Absence of both is not success.** It reads the same whether the migration was
+**Absence of all of them is not success.** It reads the same whether the migration was
 already applied, the check never ran, the container never booted, or the logs are
 simply unavailable — and this is a service where a failed boot leaves the *previous*
-image serving happily. Treat a log with neither line as unverified and go look, rather
+image serving happily. Treat a log with none of these lines as unverified and go look, rather
 than inferring "already applied" from silence.
 
 ### 3. Railway (app service)

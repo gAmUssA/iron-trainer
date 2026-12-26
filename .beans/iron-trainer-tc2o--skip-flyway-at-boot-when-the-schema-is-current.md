@@ -5,7 +5,7 @@ status: completed
 type: task
 priority: normal
 created_at: 2026-12-26T14:01:55Z
-updated_at: 2026-12-26T15:03:53Z
+updated_at: 2026-12-26T18:56:28Z
 ---
 
 Epic: iron-trainer-f36g (10x Win Hunt). Decision: ADR 0075.
@@ -18,6 +18,8 @@ current. Of 54 database round trips per boot (AUTH_REQUIRED=true), Flyway makes 
 - [x] Tests against real Postgres: current, baselined, pending, out of order, changed, renamed, failed, newer, empty, other schema, lost connection, unreachable, repeatable migration
 - [x] ADR 0075, deploy notes
 - [x] Measure JVM and native before and after, including bad conditions
+- [x] Keep `QUARKUS_FLYWAY_MIGRATE_AT_START` working: true = full Flyway, false = no migrations
+- [x] Log one warning per boot when a repeatable migration or callback turns the quick check off
 
 ## Findings
 
@@ -33,10 +35,13 @@ Not changed here:
   sweep would then have to block new jobs until it finishes.
 - A build older than the database refuses to boot (migration not resolved locally), before and
   after this change. Rolling back past a migration therefore fails.
+- Quarkus tests bind port 8081, so two worktrees testing at once make each other fail with
+  "Port already bound: 8081". `QUARKUS_HTTP_TEST_PORT` avoids it.
 
 ## Summary of Changes
 
 `SchemaMigration` replaces Quarkus' `migrate-at-start`. It compares `flyway_schema_history` with
 the bundled migrations in one query, at the same point of the boot, and runs `flyway.migrate()`
-with unchanged settings whenever they are not identical or the check fails. Native binary at a
+with unchanged settings whenever they are not identical or the check fails. Setting
+`QUARKUS_FLYWAY_MIGRATE_AT_START` turns it off. Native binary at a
 24 ms round trip: first page 1.63 s to 0.60 s after process start.

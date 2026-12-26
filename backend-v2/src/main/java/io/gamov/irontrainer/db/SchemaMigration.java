@@ -8,6 +8,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import org.eclipse.microprofile.config.ConfigProvider;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.FlywayException;
 import org.flywaydb.core.api.configuration.Configuration;
@@ -30,8 +32,17 @@ public class SchemaMigration implements FlywayConfigurationCustomizer {
     private static final Logger LOG = Logger.getLogger(SchemaMigration.class);
     private static final String UNDEFINED_TABLE = "42P01";
 
+    /** Setting this to true or false hands the decision back to Quarkus, which obeys it itself. */
+    private static final String MIGRATE_AT_START = "quarkus.flyway.migrate-at-start";
+
     @Override
     public void customize(FluentConfiguration configuration) {
+        Optional<Boolean> override = ConfigProvider.getConfig()
+                .getOptionalValue(MIGRATE_AT_START, Boolean.class);
+        if (override.isPresent()) {
+            LOG.infof("%s=%s is set; quick schema check is off.", MIGRATE_AT_START, override.get());
+            return;
+        }
         run(configuration.load());
     }
 
@@ -63,7 +74,8 @@ public class SchemaMigration implements FlywayConfigurationCustomizer {
                 LOG.warnf(e, "Schema check failed; running Flyway.");
             }
         } catch (SchemaHistory.UnsupportedSetupException e) {
-            LOG.infof("Quick schema check not possible (%s); running Flyway.", e.getMessage());
+            LOG.warnf("Quick schema check does not support this build (%s), so every boot runs "
+                    + "Flyway in full. Extend SchemaHistory to restore fast boots.", e.getMessage());
         } catch (FlywayException e) {
             LOG.warnf(e, "Schema check failed; running Flyway.");
         }

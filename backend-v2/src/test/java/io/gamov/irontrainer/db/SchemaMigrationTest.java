@@ -10,18 +10,21 @@ import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import java.io.PrintWriter;
 import java.sql.Connection;
-import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import javax.sql.DataSource;
-import org.eclipse.microprofile.config.ConfigProvider;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.FlywayException;
 import org.flywaydb.core.api.ResourceProvider;
+import org.flywaydb.core.api.callback.Callback;
+import org.flywaydb.core.api.callback.Context;
+import org.flywaydb.core.api.callback.Event;
 import org.flywaydb.core.api.configuration.FluentConfiguration;
 import org.flywaydb.core.api.resource.LoadableResource;
 import org.flywaydb.core.internal.resource.StringResource;
@@ -47,7 +50,7 @@ class SchemaMigrationTest {
     @AfterEach
     void dropDatabases() throws SQLException {
         for (String db : databases) {
-            sql(dataSource(null), "DROP DATABASE IF EXISTS " + db + " WITH (FORCE)");
+            Databases.drop(db);
         }
     }
 
@@ -77,7 +80,7 @@ class SchemaMigrationTest {
     void databaseBaselinedLikeProductionSkipsFlyway() throws SQLException {
         DataSource db = database("baselined");
         baselineLikeProduction(db);
-        assertEquals("2:BASELINE", text(db, "SELECT version || ':' || type FROM flyway_schema_history "
+        assertEquals("2:BASELINE", Databases.text(db, "SELECT version || ':' || type FROM flyway_schema_history "
                 + "ORDER BY installed_rank LIMIT 1"));
 
         assertFalse(SchemaMigration.run(flyway(db)));
@@ -109,12 +112,12 @@ class SchemaMigrationTest {
     void migrationMergedOutOfOrderIsApplied() throws SQLException {
         DataSource db = database("out_of_order");
         flyway(db).migrate();
-        sql(db, "DELETE FROM flyway_schema_history WHERE version = '13'");
+        Databases.sql(db, "DELETE FROM flyway_schema_history WHERE version = '13'");
 
         assertTrue(SchemaMigration.run(flyway(db)));
 
         assertEquals(BUNDLED, count(db, "SELECT count(*) FROM flyway_schema_history WHERE success"));
-        assertEquals("13", text(db, "SELECT version FROM flyway_schema_history "
+        assertEquals("13", Databases.text(db, "SELECT version FROM flyway_schema_history "
                 + "ORDER BY installed_rank DESC LIMIT 1"));
     }
 
@@ -148,8 +151,8 @@ class SchemaMigrationTest {
     void historyInAnotherSchemaDoesNotCount() throws SQLException {
         DataSource db = database("other_schema");
         flyway(db).migrate();
-        sql(db, "CREATE SCHEMA app");
-        PGSimpleDataSource appFirst = dataSource(databases.getLast());
+        Databases.sql(db, "CREATE SCHEMA app");
+        PGSimpleDataSource appFirst = Databases.open(databases.getLast());
         appFirst.setCurrentSchema("app,public");
 
         // V1 names "public" outright, so Flyway itself cannot set up a second copy there.
@@ -168,7 +171,7 @@ class SchemaMigrationTest {
             void onOpen(Connection c) throws SQLException {
                 if (opened == 1) {
                     int pid = c.unwrap(org.postgresql.PGConnection.class).getBackendPID();
-                    sql(dataSource(null), "SELECT pg_terminate_backend(" + pid + ")");
+                    Databases.sql(Databases.open(null), "SELECT pg_terminate_backend(" + pid + ")");
                 }
             }
         };
@@ -220,13 +223,81 @@ class SchemaMigrationTest {
             }
         }).load();
 
-        assertTrue(SchemaMigration.run(withView));
+        List<LogRecord> warnings = warningsDuring(() -> assertTrue(SchemaMigration.run(withView)));
 
         assertEquals(1, count(db, "SELECT count(*) FROM pg_views WHERE viewname = 'summary'"));
+        assertEquals(1, warnings.size(), "losing the fast boot must be visible, once per boot");
+    }
+
+    @Test
+    void callbacksAreLeftToFlyway() throws SQLException {
+        DataSource db = database("callback");
+        flyway(db).migrate();
+        List<Event> seen = new ArrayList<>();
+        Flyway withCallback = config(db).callbacks(new Callback() {
+            @Override
+            public boolean supports(Event event, Context context) {
+                return event == Event.BEFORE_MIGRATE;
+            }
+
+            @Override
+            public boolean canHandleInTransaction(Event event, Context context) {
+                return true;
+            }
+
+            @Override
+            public void handle(Event event, Context context) {
+                seen.add(event);
+            }
+
+            @Override
+            public String getCallbackName() {
+                return "recorder";
+            }
+        }).load();
+
+        List<LogRecord> warnings = warningsDuring(() -> assertTrue(SchemaMigration.run(withCallback)));
+
+        assertEquals(List.of(Event.BEFORE_MIGRATE), seen);
+        assertEquals(1, warnings.size(), "losing the fast boot must be visible, once per boot");
+    }
+
+    @Test
+    void currentDatabaseLogsNoWarning() throws SQLException {
+        DataSource db = database("quiet");
+        flyway(db).migrate();
+
+        assertEquals(List.of(), warningsDuring(() -> SchemaMigration.run(flyway(db))));
+    }
+
+    private static List<LogRecord> warningsDuring(Runnable action) {
+        List<LogRecord> warnings = new ArrayList<>();
+        Handler recorder = new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                if (record.getLevel().intValue() >= Level.WARNING.intValue()) {
+                    warnings.add(record);
+                }
+            }
+
+            @Override
+            public void flush() {}
+
+            @Override
+            public void close() {}
+        };
+        Logger logger = Logger.getLogger(SchemaMigration.class.getName());
+        logger.addHandler(recorder);
+        try {
+            action.run();
+        } finally {
+            logger.removeHandler(recorder);
+        }
+        return warnings;
     }
 
     private static PGSimpleDataSource unreachable() {
-        PGSimpleDataSource nowhere = dataSource(null);
+        PGSimpleDataSource nowhere = Databases.open(null);
         nowhere.setServerNames(new String[] {"127.0.0.1"});
         nowhere.setPortNumbers(new int[] {1});
         return nowhere;
@@ -235,7 +306,7 @@ class SchemaMigrationTest {
     private void assertSameRefusal(String name, String damage) throws SQLException {
         DataSource db = database(name);
         flyway(db).migrate();
-        sql(db, damage);
+        Databases.sql(db, damage);
         String expected = failure(() -> flyway(db).migrate());
         assertFalse(expected.isEmpty(), "Flyway itself must refuse this database");
 
@@ -245,12 +316,12 @@ class SchemaMigrationTest {
     /** V1 and V2 went in by hand, then Flyway took over with a baseline at 2. */
     private void baselineLikeProduction(DataSource db) throws SQLException {
         config(db).target("2").load().migrate();
-        sql(db, "DROP TABLE flyway_schema_history");
+        Databases.sql(db, "DROP TABLE flyway_schema_history");
         flyway(db).migrate();
     }
 
     private static void undoActivityIndoor(DataSource db) throws SQLException {
-        sql(db, "ALTER TABLE activities DROP COLUMN indoor",
+        Databases.sql(db, "ALTER TABLE activities DROP COLUMN indoor",
                 "DELETE FROM flyway_schema_history WHERE version = '14'");
     }
 
@@ -275,43 +346,11 @@ class SchemaMigrationTest {
     private DataSource database(String name) throws SQLException {
         String db = "schema_migration_" + name;
         databases.add(db);
-        sql(dataSource(null), "DROP DATABASE IF EXISTS " + db + " WITH (FORCE)", "CREATE DATABASE " + db);
-        return dataSource(db);
-    }
-
-    private static PGSimpleDataSource dataSource(String database) {
-        PGSimpleDataSource ds = new PGSimpleDataSource();
-        ds.setURL(config("quarkus.datasource.jdbc.url"));
-        ds.setUser(config("quarkus.datasource.username"));
-        ds.setPassword(config("quarkus.datasource.password"));
-        if (database != null) {
-            ds.setDatabaseName(database);
-        }
-        return ds;
-    }
-
-    private static String config(String key) {
-        return ConfigProvider.getConfig().getValue(key, String.class);
-    }
-
-    private static void sql(DataSource db, String... statements) throws SQLException {
-        try (Connection c = db.getConnection(); Statement s = c.createStatement()) {
-            for (String statement : statements) {
-                s.execute(statement);
-            }
-        }
+        return Databases.create(db);
     }
 
     private static int count(DataSource db, String query) throws SQLException {
-        return Integer.parseInt(text(db, query));
-    }
-
-    private static String text(DataSource db, String query) throws SQLException {
-        try (Connection c = db.getConnection(); Statement s = c.createStatement();
-                ResultSet rs = s.executeQuery(query)) {
-            assertTrue(rs.next());
-            return rs.getString(1);
-        }
+        return Integer.parseInt(Databases.text(db, query));
     }
 
     private static class CountingDataSource implements DataSource {

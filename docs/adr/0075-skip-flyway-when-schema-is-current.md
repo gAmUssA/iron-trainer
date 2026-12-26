@@ -36,7 +36,10 @@ row, a newer database, a missing table, a repeatable or Java migration, a callba
 schema, or a query that fails. The check never repairs, records or refuses anything itself. If the
 database cannot be reached the boot fails, as before.
 
-`quarkus.flyway.migrate-at-start` is off, because Quarkus offers no way to put a condition on it.
+`quarkus.flyway.migrate-at-start` is left unset, because Quarkus offers no way to put a condition
+on it. Setting it keeps its normal meaning and turns the quick check off:
+`QUARKUS_FLYWAY_MIGRATE_AT_START=true` runs Flyway in full on every boot, `false` runs no
+migrations at boot.
 
 ## Consequences
 
@@ -44,9 +47,9 @@ database cannot be reached the boot fails, as before.
   that query as well as everything Flyway did before.
 - A Quarkus upgrade could stop calling the customizer at startup. Tests would then run on an
   empty database and fail; `SchemaMigrationOrderTest` checks the order directly.
-- `QUARKUS_FLYWAY_MIGRATE_AT_START=false` no longer turns migrations off.
+- An operator can return to the old behaviour with one variable and no new build.
 - The deploy log has a different "up to date" line; `docs/deploy.md` lists both.
 - The parser and checksum classes are internal to Flyway. If an upgrade changes them, the build
   breaks or the check stops matching, and then Flyway runs. `SchemaMigrationTest` catches both.
-- A repeatable migration or a callback turns the quick check off for every boot. Extend the
-  check when adding the first one.
+- A repeatable migration or a callback turns the quick check off for every boot, and each boot
+  logs one warning that says so. Extend the check when adding the first one.

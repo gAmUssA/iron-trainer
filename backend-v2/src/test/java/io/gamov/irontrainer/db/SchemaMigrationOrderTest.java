@@ -10,10 +10,7 @@ import jakarta.annotation.Priority;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
 import jakarta.inject.Inject;
-import java.sql.Connection;
-import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.util.Map;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
@@ -40,12 +37,11 @@ class SchemaMigrationOrderTest {
         int migrationsSeen;
 
         void onStart(@Observes @Priority(Integer.MIN_VALUE) StartupEvent ev) throws SQLException {
-            try (Connection c = dataSource.getConnection(); Statement s = c.createStatement();
-                    ResultSet rs = s.executeQuery(
-                            "SELECT count(*) FROM flyway_schema_history WHERE success")) {
-                rs.next();
-                migrationsSeen = rs.getInt(1);
-            }
+            // This bean starts in every test profile, also in the one without migrations.
+            boolean migrated = Databases.text(dataSource,
+                    "SELECT to_regclass('flyway_schema_history')::text") != null;
+            migrationsSeen = migrated ? Integer.parseInt(Databases.text(dataSource,
+                    "SELECT count(*) FROM flyway_schema_history WHERE success")) : 0;
         }
 
         int migrationsSeen() {
