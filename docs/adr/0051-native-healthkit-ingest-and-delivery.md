@@ -24,6 +24,11 @@ without its sleep window assembled to nothing yet the anchor advanced past it. T
 anchored reader is retained as a future incremental optimization but is not used by
 v1 ingest — see the review-fixes note.)*
 
+> **Update (2026-12-26):** a sync posts today and the 7 calendar days before it, each in
+> full. It reads from the midnight before the oldest of them and drops earlier records,
+> which the read covers only partly. The old cutoff, exactly now minus 7 days, could post
+> the rest of a night and overwrite the full one (bean iron-trainer-gpy6).
+
 **2. A 2xx is not "stored".** The backend answers HTTP 200 `{ok:true, days:0}` when it
 persists nothing (a revoked bearer is swallowed per-day). `post()` returns the stored-
 day count and `sync()` treats `stored == 0` (with records sent) as a failure — surfaced,
