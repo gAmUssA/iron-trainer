@@ -14,8 +14,10 @@ import {
   type WeekCompliance,
   type WeekVolume,
 } from "./api";
-import { PmcChart, ReadinessCard } from "./components/Dashboards";
+import { PmcChart } from "./components/Dashboards";
 import { LoginScreen } from "./components/LoginScreen";
+import { PrCards } from "./components/PrCards";
+import { ReadinessCard } from "./components/ReadinessCard";
 import { NutritionView } from "./components/NutritionView";
 import { PlanView } from "./components/PlanView";
 import { RaceCard } from "./components/RaceCard";
@@ -26,7 +28,7 @@ import { AppleLinkCard } from "./components/AppleLinkCard";
 import { TestsView } from "./components/TestsView";
 import { TodayCall } from "./components/TodayCall";
 import { TodaySessionCard } from "./components/TodaySessionCard";
-import { PrCards, TrendsView } from "./components/TrendsView";
+import { TrendsView } from "./components/TrendsView";
 import { RecoveryTrendsView } from "./components/RecoveryTrendsView";
 import { WhoopView } from "./components/WhoopView";
 import { useTheme } from "./theme";
