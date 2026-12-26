@@ -16,7 +16,8 @@ import {
   paceInUnit,
   type DistanceUnit,
 } from "../units";
-import { MiniSpark } from "./Dashboards";
+import { LazyBoundary } from "./LazyBoundary";
+import { LazyMiniSpark, MiniSparkLoading } from "./LazyMiniSpark";
 
 const SPORT_COLOR: Record<string, string> = { Bike: "var(--bike)", Run: "var(--ok)", Swim: "var(--swim)" };
 
@@ -175,17 +176,21 @@ export function TestsView({ profile, onChanged }: { profile: Profile | null; onC
         <div className="card">
           <h2 className="card-title">History</h2>
           <div className="trend-stack" style={{ marginTop: 12 }}>
-            {Object.entries(metricSeries).map(([field, data]) => (
-              <MiniSpark
-                key={field}
-                title={METRIC_LABEL[field] ?? field}
-                unit={fmtMetric(field, data[data.length - 1].v, unit)}
-                color="var(--text-2)"
-                data={data}
-                invert={field.includes("pace") || field.includes("css")}
-                fmt={(v) => fmtMetric(field, v, unit)}
-              />
-            ))}
+            <LazyBoundary
+              fallback={Object.keys(metricSeries).map((field) => <MiniSparkLoading key={field} />)}
+            >
+              {Object.entries(metricSeries).map(([field, data]) => (
+                <LazyMiniSpark
+                  key={field}
+                  title={METRIC_LABEL[field] ?? field}
+                  unit={fmtMetric(field, data[data.length - 1].v, unit)}
+                  color="var(--text-2)"
+                  data={data}
+                  invert={field.includes("pace") || field.includes("css")}
+                  fmt={(v) => fmtMetric(field, v, unit)}
+                />
+              ))}
+            </LazyBoundary>
           </div>
         </div>
       )}
