@@ -1,3 +1,4 @@
+import { memo } from "react";
 import {
   Area,
   AreaChart,
@@ -14,10 +15,37 @@ import {
 import type { PmcDay, Trends, WeekVolume } from "../api";
 import { pace100 } from "../api";
 import { useUnits, paceInUnit } from "../units";
+import { lineAnimation } from "../chartData";
 import { COLORS, chart } from "../chartTheme";
 import { RangePicker } from "./RangePicker";
 
 // ── Performance Management Chart ──────────────────────────────────────────────
+/** Apart from the card, so choosing a range redraws the lines only when the new days arrive. */
+const PmcPlot = memo(function PmcPlot({ days }: { days: PmcDay[] }) {
+  const animation = lineAnimation(days.length);
+  return (
+    <ResponsiveContainer width="100%" height={280}>
+      <ComposedChart data={days} margin={{ top: 14, right: 16, left: 0, bottom: 0 }}>
+        <defs>
+          <linearGradient id="ctlFill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={COLORS.ctl} stopOpacity={0.16} />
+            <stop offset="100%" stopColor={COLORS.ctl} stopOpacity={0} />
+          </linearGradient>
+        </defs>
+        <CartesianGrid stroke={chart.grid} />
+        <XAxis dataKey="date" tick={chart.tick} minTickGap={48} stroke={chart.grid} />
+        <YAxis width="auto" yAxisId="load" tick={chart.tick} stroke={chart.grid} />
+        <YAxis width="auto" yAxisId="form" orientation="right" tick={chart.tick} stroke={chart.grid} />
+        <Tooltip contentStyle={chart.tooltip} />
+        <ReferenceLine yAxisId="form" y={0} stroke="var(--dim)" />
+        <Area yAxisId="load" dataKey="ctl" name="Fitness" stroke={COLORS.ctl} strokeWidth={1.8} fill="url(#ctlFill)" dot={false} isAnimationActive={animation} />
+        <Line yAxisId="load" dataKey="atl" name="Fatigue" stroke={COLORS.atl} strokeWidth={1.6} dot={false} isAnimationActive={animation} />
+        <Line yAxisId="form" dataKey="tsb" name="Form" stroke={COLORS.tsb} strokeWidth={1.6} dot={false} isAnimationActive={animation} />
+      </ComposedChart>
+    </ResponsiveContainer>
+  );
+});
+
 export function PmcChart({
   days, range, onRange,
 }: {
@@ -55,31 +83,13 @@ export function PmcChart({
           <span className="kpi"><span className="sw" style={{ background: COLORS.tsb }} />Form <span className="val">{tsb > 0 ? `+${tsb}` : tsb}</span></span>
         </div>
       </div>
-      <ResponsiveContainer width="100%" height={280}>
-        <ComposedChart data={days} margin={{ top: 14, right: 16, left: 0, bottom: 0 }}>
-          <defs>
-            <linearGradient id="ctlFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={COLORS.ctl} stopOpacity={0.16} />
-              <stop offset="100%" stopColor={COLORS.ctl} stopOpacity={0} />
-            </linearGradient>
-          </defs>
-          <CartesianGrid stroke={chart.grid} />
-          <XAxis dataKey="date" tick={chart.tick} minTickGap={48} stroke={chart.grid} />
-          <YAxis width="auto" yAxisId="load" tick={chart.tick} stroke={chart.grid} />
-          <YAxis width="auto" yAxisId="form" orientation="right" tick={chart.tick} stroke={chart.grid} />
-          <Tooltip contentStyle={chart.tooltip} />
-          <ReferenceLine yAxisId="form" y={0} stroke="var(--dim)" />
-          <Area yAxisId="load" dataKey="ctl" name="Fitness" stroke={COLORS.ctl} strokeWidth={1.8} fill="url(#ctlFill)" dot={false} />
-          <Line yAxisId="load" dataKey="atl" name="Fatigue" stroke={COLORS.atl} strokeWidth={1.6} dot={false} />
-          <Line yAxisId="form" dataKey="tsb" name="Form" stroke={COLORS.tsb} strokeWidth={1.6} dot={false} />
-        </ComposedChart>
-      </ResponsiveContainer>
+      <PmcPlot days={days} />
     </div>
   );
 }
 
 // ── Weekly volume ─────────────────────────────────────────────────────────────
-export function WeeklyVolumeChart({ weeks }: { weeks: WeekVolume[] }) {
+export const WeeklyVolumeChart = memo(function WeeklyVolumeChart({ weeks }: { weeks: WeekVolume[] }) {
   const data = weeks.map((w) => ({
     week: w.week_start.slice(5),
     Swim: w.by_sport.Swim?.hours ?? 0,
@@ -108,7 +118,7 @@ export function WeeklyVolumeChart({ weeks }: { weeks: WeekVolume[] }) {
       </div>
     </div>
   );
-}
+});
 
 // ── Per-sport trends ──────────────────────────────────────────────────────────
 export function TrendsChart({ trends }: { trends: Trends }) {

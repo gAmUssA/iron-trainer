@@ -1,18 +1,21 @@
-import { useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import {
   Area,
   Bar,
   CartesianGrid,
   ComposedChart,
+  DefaultZIndexes,
   Line,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
+  type CurveProps,
 } from "recharts";
 import { api, pace100, type PmcDay, type SportInsight, type Trends, type WeekVolume } from "../api";
 import { useUnits, paceInUnit } from "../units";
+import { dotPaths, lineAnimation, sessionSeries, type Dated } from "../chartData";
 import { COLORS, chart } from "../chartTheme";
 import { WeeklyVolumeChart } from "./Dashboards";
 import { RangePicker } from "./RangePicker";
@@ -80,21 +83,28 @@ function VerdictBadge({ sport, ins }: { sport: "Bike" | "Run" | "Swim"; ins: Spo
   );
 }
 
+const DOT = { r: 2.2, opacity: 0.45 };
+
+/** Draws every session in a few paths, because one element per session is slow. */
+function SessionDots({ points = [], color }: Pick<CurveProps, "points"> & { color: string }) {
+  return (
+    <g className="session-dots" fill="none" stroke={color} strokeOpacity={DOT.opacity}
+       strokeWidth={DOT.r * 2} strokeLinecap="round">
+      {dotPaths(points, DOT.r * 2).map((d, i) => <path key={i} d={d} />)}
+    </g>
+  );
+}
+
 // ── Sport trend chart: raw sessions as dots + 28-day rolling trendline ───────
-function SportTrendChart({
+const SportTrendChart = memo(function SportTrendChart({
   title, unit, color, points, rolling, invert, fmt,
 }: {
   title: string; unit: string; color: string;
-  points: { date: string; value: number }[];
-  rolling: { date: string; value: number }[];
+  points: Dated[];
+  rolling: Dated[];
   invert?: boolean; fmt?: (v: number) => string;
 }) {
-  const rollByDate = new Map(rolling.map((r) => [r.date, r.value]));
-  const data = points.map((p) => ({
-    x: p.date.slice(5),
-    session: p.value,
-    trend: rollByDate.get(p.date) ?? null,
-  }));
+  const data = useMemo(() => sessionSeries(points, rolling), [points, rolling]);
   return (
     <div className="card">
       <div className="chart-head">
@@ -117,10 +127,13 @@ function SportTrendChart({
               formatter={(v, name) =>
                 [typeof v === "number" ? (fmt ? fmt(v) : v) : "–", name]}
             />
-            <Line dataKey="session" name="session" stroke="none"
-                  dot={{ r: 2.2, fill: color, fillOpacity: 0.45, strokeWidth: 0 }} isAnimationActive={false} />
+            {/* Recharts skips the shape for a single point, so that one keeps a normal dot. */}
+            <Line dataKey="session" name="session" stroke="none" zIndex={DefaultZIndexes.scatter}
+                  shape={(p: CurveProps) => <SessionDots points={p.points} color={color} />}
+                  dot={data.length === 1 && { r: DOT.r, fill: color, fillOpacity: DOT.opacity, strokeWidth: 0 }}
+                  isAnimationActive={false} />
             <Line dataKey="trend" name="28-day trend" stroke={color} strokeWidth={2.2}
-                  dot={false} connectNulls />
+                  dot={false} connectNulls isAnimationActive={lineAnimation(data.length)} />
           </ComposedChart>
         </ResponsiveContainer>
       ) : (
@@ -128,10 +141,10 @@ function SportTrendChart({
       )}
     </div>
   );
-}
+});
 
 // ── Weekly intensity mix ──────────────────────────────────────────────────────
-function IntensityMixChart({ weeks }: { weeks: Trends["insights"]["intensity_weeks"] }) {
+const IntensityMixChart = memo(function IntensityMixChart({ weeks }: { weeks: Trends["insights"]["intensity_weeks"] }) {
   const data = weeks.map((w) => ({ week: w.week_start.slice(5), ...w }));
   return (
     <div className="card">
@@ -161,10 +174,10 @@ function IntensityMixChart({ weeks }: { weeks: Trends["insights"]["intensity_wee
       </div>
     </div>
   );
-}
+});
 
 // ── CTL trajectory to race day ────────────────────────────────────────────────
-function CtlTrajectoryCard({ pmc, traj }: { pmc: PmcDay[]; traj: NonNullable<Trends["insights"]["ctl_trajectory"]> }) {
+const CtlTrajectoryCard = memo(function CtlTrajectoryCard({ pmc, traj }: { pmc: PmcDay[]; traj: NonNullable<Trends["insights"]["ctl_trajectory"]> }) {
   type Pt = { date: string; ctl: number | null; proj: number | null };
   const past: Pt[] = pmc.slice(-120).map((d) => ({ date: d.date, ctl: d.ctl, proj: null }));
   const proj: Pt[] = (traj.projection ?? []).map((p) => ({ date: p.date, ctl: null, proj: p.ctl }));
@@ -218,7 +231,7 @@ function CtlTrajectoryCard({ pmc, traj }: { pmc: PmcDay[]; traj: NonNullable<Tre
       )}
     </div>
   );
-}
+});
 
 // ── The Trends tab ────────────────────────────────────────────────────────────
 export function TrendsView({
@@ -230,6 +243,10 @@ export function TrendsView({
 }) {
   const { unit } = useUnits();
   const ins = trends.insights;
+  const bike = useMemo(() => trends.Bike.map((p) => ({ date: p.date, value: p.power })), [trends.Bike]);
+  const run = useMemo(() => trends.Run.map((p) => ({ date: p.date, value: p.pace })), [trends.Run]);
+  const swim = useMemo(() => trends.Swim.map((p) => ({ date: p.date, value: p.pace })), [trends.Swim]);
+  const runPace = useCallback((v: number) => paceInUnit(v, unit), [unit]);
   return (
     <>
       <FreshnessBanner
@@ -251,18 +268,18 @@ export function TrendsView({
       <div className="grid-2">
         <SportTrendChart
           title="Bike Power" unit="weighted watts per session" color={COLORS.bike}
-          points={trends.Bike.map((p) => ({ date: p.date, value: p.power }))}
+          points={bike}
           rolling={ins.sports.Bike.rolling}
         />
         <SportTrendChart
           title="Run Pace" unit={`threshold pace /${unit}`} color={COLORS.run} invert
-          fmt={(v) => paceInUnit(v, unit)}
-          points={trends.Run.map((p) => ({ date: p.date, value: p.pace }))}
+          fmt={runPace}
+          points={run}
           rolling={ins.sports.Run.rolling}
         />
         <SportTrendChart
           title="Swim Pace" unit="pace /100m" color={COLORS.swim} invert fmt={pace100}
-          points={trends.Swim.map((p) => ({ date: p.date, value: p.pace }))}
+          points={swim}
           rolling={ins.sports.Swim.rolling}
         />
         {ins.ctl_trajectory && <CtlTrajectoryCard pmc={pmc} traj={ins.ctl_trajectory} />}
