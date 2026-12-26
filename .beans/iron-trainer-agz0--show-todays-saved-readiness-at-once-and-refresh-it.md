@@ -18,6 +18,7 @@ The Today banner waits for GET /api/metrics/readiness/today (production foregrou
 - [x] Hide yesterday's call when the day changes while the app is open
 - [x] Unit tests, each shown failing with the fix reverted
 - [x] Simulator timing before and after, plus bad conditions
+- [x] Skip the refresh, never the POST, when a sync brought nothing new
 
 ## Evidence
 
@@ -27,7 +28,11 @@ iPhone 17 simulator, iOS 27.0, local server that delays every answer 2.7 s, time
 - Sync that stores data and changes the call, 5 runs each: before, the banner still said GO HARD at the end in 5 of 5; after, it changed to GO EASY in 5 of 5.
 - Server down, and server that never answers: the saved call stays. Before, no banner.
 - Local midnight while open: yesterday's call leaves the screen. The harness posted NSCalendarDayChanged; delivery by iOS was not tested.
+- Two identical syncs: 2 POSTs and 3 GETs, before 2 POSTs and 6 GETs (counted by a unit test with a URL stub).
+- Full unit suite after merging main: 85 tests pass, 24 of them from this task. The skip was broken in 13 ways and each made at least one test fail.
 
 ## Summary of Changes
 
-ImportModel now owns readiness and starts from the widget snapshot. The banner shows it only when its day is today. Requests are numbered, so an answer from before a sync or from a forgotten account is dropped. NativeHealthSync refreshes readiness after a sync that stored data, which costs three more GETs per such sync.
+ImportModel now owns readiness and starts from the widget snapshot. The banner shows it only when its day is today. Requests are numbered, so an answer from before a sync or from a forgotten account is dropped. NativeHealthSync refreshes readiness after a sync that stored something new, which costs three GETs.
+
+HealthUpload decides what is new. It remembers in memory the server, bearer, local day and records of the last sync, and whether all three GETs then succeeded. A partly stored or failed POST, a failed GET, sign-out, pairing and a new launch all lead to another refresh. Tradeoff: a background sync no longer picks up a training change on the server by accident; the next plan load does.

@@ -227,16 +227,18 @@ final class ImportModel: ObservableObject {
     }
 
     /// Fetch today's readiness for the banner and the widgets. A failure keeps
-    /// both as they are.
-    func refreshReadiness(from source: PlanNetworkSource, now: Date = .now) async {
+    /// both as they are. Returns whether all three answers behind them arrived.
+    @discardableResult
+    func refreshReadiness(from source: PlanNetworkSource, now: Date = .now) async -> Bool {
         let (request, day) = startReadinessRequest(now: now)
-        guard let fresh = await source.readinessSnapshot(day: day) else { return }
+        guard let (fresh, isComplete) = await source.readinessSnapshot(day: day) else { return false }
         show(fresh, from: request)
-        guard request > savedRequest, let plan = lastPlan else { return }
+        guard request > savedRequest, let plan = lastPlan else { return isComplete }
         savedRequest = request
-        guard SharedStore.read()?.readiness != fresh else { return }   // spare the widget reload budget
+        guard SharedStore.read()?.readiness != fresh else { return isComplete }   // spare the widget reload budget
         SharedStore.write(WidgetSnapshot.build(from: plan, readiness: fresh))
         WidgetCenter.shared.reloadAllTimelines()
+        return isComplete
     }
 
     private func startReadinessRequest(now: Date) -> (request: Int, day: String) {
