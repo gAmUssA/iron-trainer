@@ -53,6 +53,7 @@ private extension QuantityMetric {
 struct HealthIngestClient {
     let baseURL: URL
     let bearer: String
+    var session: URLSession = .shared
 
     /// POST the payload; returns the number of days the server actually stored.
     /// The backend answers HTTP 200 `{ok:true, days:0}` when it persists nothing
@@ -66,7 +67,7 @@ struct HealthIngestClient {
         req.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
         req.setValue("native", forHTTPHeaderField: "X-Ingest-Client") // admin ingest-log source tag (bean j05e)
         req.httpBody = try JSONSerialization.data(withJSONObject: Self.payload(records))
-        let (data, resp) = try await URLSession.shared.data(for: req)
+        let (data, resp) = try await session.data(for: req)
         guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw NetworkError.http((resp as? HTTPURLResponse)?.statusCode ?? -1)
         }
@@ -170,6 +171,12 @@ final class NativeHealthSync: ObservableObject {
     @Published private(set) var lastSync: Date?
     @Published private(set) var lastError: String?
 
+    /// Runs after a sync that stored something new, with the session that stored it.
+    /// Returns whether every answer arrived; if not, the next sync runs it again.
+    var onStored: ((PlanNetworkSource) async -> Bool)?
+
+    let upload = HealthUpload()
+
     private init() {}
 
     private var baseURL: URL? {
@@ -207,6 +214,22 @@ final class NativeHealthSync: ObservableObject {
     /// next sync retries the same window.
     func sync() async {
         guard !isSyncing, let baseURL, let bearer else { return }
+        // Outside storeWindow, so a slow answer here can't block the next sync.
+        // A re-pair during the POST must not fetch the old account's readiness.
+        let source = PlanNetworkSource(baseURL: baseURL, bearer: bearer)
+        if await storeWindow(to: source), self.bearer == bearer, let onStored {
+            await upload.refreshIfChanged(from: source, onStored)
+        }
+    }
+
+    /// A new session starts with a full backfill and a readiness refresh.
+    func forgetSession() {
+        UserDefaults.standard.removeObject(forKey: Self.lastFullSyncKey)
+        upload.forget()
+    }
+
+    /// Returns whether the server stored anything.
+    private func storeWindow(to source: PlanNetworkSource) async -> Bool {
         isSyncing = true
         defer { isSyncing = false }
         do {
@@ -221,22 +244,24 @@ final class NativeHealthSync: ObservableObject {
             guard !records.isEmpty else {
                 lastSync = Date()
                 lastError = nil
-                return
+                return false
             }
-            let stored = try await HealthIngestClient(baseURL: baseURL, bearer: bearer).post(records)
+            let (stored, isComplete) = try await upload.post(records, to: source)
             if stored == 0 {
                 lastError = "The server saved no data. Your sign-in may have expired, so pair again."
+                return false
             } else {
                 lastSync = Date()
                 lastError = nil
                 // A re-pair during the POST must not mark the new account as synced.
-                if stored >= HealthIngestClient.dayCount(HealthIngestClient.payload(records)),
-                   self.bearer == bearer {
+                if isComplete, self.bearer == source.bearer {
                     UserDefaults.standard.set(started, forKey: Self.lastFullSyncKey)
                 }
+                return true
             }
         } catch {
             lastError = Self.message(for: error)
+            return false
         }
     }
 

@@ -260,6 +260,7 @@ struct SettingsView: View {
         error = nil
         do {
             try await auth.signIn(server: url, code: code)
+            model.forgetPlan()   // nothing saved for an earlier account may show under this one
             dismiss()
         } catch {
             self.error = error.localizedDescription

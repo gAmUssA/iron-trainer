@@ -11,17 +11,12 @@ struct TodayView: View {
     private enum CheckinState: Equatable { case idle, running, failed(String) }
     @State private var checkinState: CheckinState = .idle
     @State private var story: [String]?
-    @State private var readiness: ReadinessToday?
     @State private var askingFeel = false
 
-    private var todayKey: String { Self.isoDay(.now) }
-    private var tomorrowKey: String {
-        Self.isoDay(Calendar.current.date(byAdding: .day, value: 1, to: .now) ?? .now)
-    }
-    private var todaysWorkouts: [ItwWorkout] { plan.workouts.filter { $0.date == todayKey } }
-    private var tomorrowsWorkouts: [ItwWorkout] { plan.workouts.filter { $0.date == tomorrowKey } }
-
     var body: some View {
+        let todayKey = Self.isoDay(.now)
+        let tomorrowKey = Self.isoDay(Calendar.current.date(byAdding: .day, value: 1, to: .now) ?? .now)
+        let todaysWorkouts = plan.workouts.filter { $0.date == todayKey }
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if let notice = model.staleNotice {
@@ -33,7 +28,7 @@ struct TodayView: View {
                     RaceCountdownHeader(name: meta.raceName ?? "Race day", raceDay: race)
                 }
 
-                if let readiness, readiness.status == "ok" {
+                if let readiness = model.readiness, readiness.isCall(for: todayKey) {
                     ReadinessBanner(readiness: readiness)
                 }
 
@@ -46,10 +41,10 @@ struct TodayView: View {
                         CompactWorkoutRow(workout: w)
                     }
                 } else {
-                    RestDayCard(nextSession: nextSession())
+                    RestDayCard(nextSession: nextSession(after: todayKey))
                 }
 
-                if let tomorrow = tomorrowsWorkouts.first {
+                if let tomorrow = plan.workouts.first(where: { $0.date == tomorrowKey }) {
                     Text("Tomorrow").font(.headline).foregroundStyle(SportStyle.muted)
                     CompactWorkoutRow(workout: tomorrow)
                 }
@@ -116,6 +111,9 @@ struct TodayView: View {
         }
         .task { await resumeActiveCheckin() }
         .task { await loadReadiness() }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
+            Task { await loadReadiness() }
+        }
     }
 
     /// Same loop as the web card: the backend syncs, reconciles and replans,
@@ -175,16 +173,14 @@ struct TodayView: View {
         }.value
     }
 
-    /// Fetch today's readiness call. A failure hides the banner, so an old call never passes for today's.
     @MainActor
     private func loadReadiness() async {
         guard let server = auth.serverURL, let bearer = auth.bearer else { return }
-        let source = PlanNetworkSource(baseURL: server, bearer: bearer)
-        readiness = await source.readinessToday()
+        await model.refreshReadinessCall(from: PlanNetworkSource(baseURL: server, bearer: bearer))
     }
 
     /// The next planned session after today, for the rest-day card.
-    private func nextSession() -> ItwWorkout? {
+    private func nextSession(after todayKey: String) -> ItwWorkout? {
         plan.workouts
             .filter { ($0.date ?? "") > todayKey }
             .min { ($0.date ?? "") < ($1.date ?? "") }
@@ -200,7 +196,7 @@ struct TodayView: View {
 /// Same signal-not-noise rule as the web — green stays quiet-looking, amber
 /// and red draw the eye.
 private struct ReadinessBanner: View {
-    let readiness: ReadinessToday
+    let readiness: WidgetSnapshot.Readiness
 
     private var label: String {
         switch readiness.call {
@@ -222,7 +218,7 @@ private struct ReadinessBanner: View {
                 .padding(.vertical, 5)
                 .background(tint.opacity(0.10), in: Capsule())
                 .foregroundStyle(tint)
-            Text(readiness.reasons?.first ?? "")
+            Text(readiness.reason ?? "")
                 .font(.caption)
                 .foregroundStyle(SportStyle.muted)
                 .fixedSize(horizontal: false, vertical: true)
@@ -235,7 +231,7 @@ private struct ReadinessBanner: View {
                 .strokeBorder(tint.opacity(readiness.level == "green" ? 0 : 0.35), lineWidth: 1)
         )
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Today's readiness: \(label). \(readiness.reasons?.first ?? "")")
+        .accessibilityLabel("Today's readiness: \(label). \(readiness.reason ?? "")")
     }
 }
 
