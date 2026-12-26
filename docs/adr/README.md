@@ -98,3 +98,4 @@ convention existed (the greenfield build + the two shipped feature PRs).
 | [0073](0073-ci-builds-the-production-image.md) | CI builds and starts the production image | Accepted |
 | [0074](0074-browser-security-headers.md) | Browser security headers | Accepted |
 | [0077](0077-self-hosted-fonts.md) | Fonts are served by the app | Accepted |
+| [0079](0079-saved-ai-race-day-plan.md) | The Nutrition tab reuses the last AI race-day plan | Accepted |

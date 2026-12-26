@@ -82,6 +82,7 @@ export interface RaceDayPlan {
   items: RaceDayItem[];
   llm_used: boolean;
   adjustments: string[];
+  generated_at?: string; // AI plans only
 }
 export interface DailyNutrition {
   body_weight_kg: number | null;
