@@ -22,6 +22,8 @@ class SecurityHeadersTest {
                 .header("Referrer-Policy", "strict-origin-when-cross-origin")
                 .header("Strict-Transport-Security", "max-age=31536000")
                 .header("Content-Security-Policy", allOf(
+                        containsString("style-src 'self' 'unsafe-inline';"),
+                        containsString("font-src 'self';"),
                         containsString("script-src 'self' https://appleid.cdn-apple.com;"),
                         containsString("frame-ancestors 'none'"),
                         not(containsString("unsafe-eval"))));

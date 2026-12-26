@@ -80,9 +80,12 @@ public class PlannedWorkout extends PanacheEntityBase {
      * structure_json (PyJson.dumps). */
     public static int saveAll(int athleteId, int planId, java.util.List<java.util.Map<String, Object>> workouts) {
         delete("planId = ?1", planId);
-        insertAll(athleteId, planId, workouts);
+        PlannedWorkoutBatch.replace(planId, java.util.List.of(), rows(athleteId, planId, workouts));
         return workouts.size();
     }
+
+    /** One week to replace: inclusive ISO dates and the workouts to store. */
+    public record Week(String start, String end, java.util.List<java.util.Map<String, Object>> workouts) {}
 
     /** replace_week_workouts: delete the plan's workouts in [weekStart, weekEnd]
      * and insert the given ones (save_workouts replace_all=False). Must run in a
@@ -90,13 +93,28 @@ public class PlannedWorkout extends PanacheEntityBase {
      * (not athlete), matching repo.replace_week_workouts. */
     public static int replaceWeek(int athleteId, int planId, String weekStart, String weekEnd,
                                   java.util.List<java.util.Map<String, Object>> workouts) {
-        delete("planId = ?1 and date >= ?2 and date <= ?3", planId, weekStart, weekEnd);
-        insertAll(athleteId, planId, workouts);
+        replaceWeeks(athleteId, planId, java.util.List.of(new Week(weekStart, weekEnd, workouts)));
         return workouts.size();
     }
 
-    private static void insertAll(int athleteId, int planId,
-                                  java.util.List<java.util.Map<String, Object>> workouts) {
+    /** Stores the same rows as replaceWeek called for each week in turn, but the number
+     * of round trips does not grow with the weeks. Must run in a transaction. */
+    public static void replaceWeeks(int athleteId, int planId, java.util.List<Week> weeks) {
+        java.util.List<PlannedWorkoutBatch.DateRange> ranges = new java.util.ArrayList<>();
+        java.util.List<PlannedWorkout> rows = new java.util.ArrayList<>();
+        for (Week week : weeks) {
+            var range = new PlannedWorkoutBatch.DateRange(week.start(), week.end());
+            // All deletes run before all inserts, so a week that overlaps an earlier one drops its rows here.
+            rows.removeIf(r -> range.contains(r.date));
+            ranges.add(range);
+            rows.addAll(rows(athleteId, planId, week.workouts()));
+        }
+        PlannedWorkoutBatch.replace(planId, ranges, rows);
+    }
+
+    private static java.util.List<PlannedWorkout> rows(int athleteId, int planId,
+                                                       java.util.List<java.util.Map<String, Object>> workouts) {
+        java.util.List<PlannedWorkout> rows = new java.util.ArrayList<>(workouts.size());
         for (java.util.Map<String, Object> w : workouts) {
             PlannedWorkout pw = new PlannedWorkout();
             pw.athleteId = athleteId;
@@ -116,7 +134,8 @@ public class PlannedWorkout extends PanacheEntityBase {
             pw.intensity = (String) w.get("intensity");
             pw.status = "planned";   // SQLModel default
             pw.createdAt = io.gamov.irontrainer.util.PyJson.utcNowIso();
-            pw.persist();
+            rows.add(pw);
         }
+        return rows;
     }
 }

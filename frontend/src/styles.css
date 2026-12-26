@@ -28,7 +28,7 @@
   --mark: #ffffff;
   --dot-off: #3a3f48;
 
-  --font: "Space Grotesk", system-ui, -apple-system, sans-serif;
+  --font: "Space Grotesk Variable", system-ui, -apple-system, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, monospace;
   color-scheme: dark;
 }
