@@ -30,8 +30,9 @@ public class RaceReadinessResource {
     public Map<String, Object> raceReadiness() {
         int aid = current.require();
 
-        List<MetricDaily> metrics = MetricDaily.list("athleteId = ?1 order by date", aid);
-        Double currentCtl = metrics.isEmpty() ? null : metrics.get(metrics.size() - 1).ctl;
+        // Newest day only: the history is one row per calendar day.
+        MetricDaily latest = MetricDaily.find("athleteId = ?1 order by date desc", aid).firstResult();
+        Double currentCtl = latest == null ? null : latest.ctl;
 
         Athlete a = Athlete.findById(aid);
         Map<String, Object> race = races.effectiveRace(a);

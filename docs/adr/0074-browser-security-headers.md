@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-24
+- Superseded in part: 0077 removes the Google Fonts allowance
 
 ## Context
 
