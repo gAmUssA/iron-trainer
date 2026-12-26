@@ -3,10 +3,6 @@ import type {
   AthleteResponse,
   PlanResponse,
   PlannedWorkout,
-  Readiness,
-  ReadinessToday,
-  RecoveryDay,
-  Trends,
 } from "./api";
 
 const TODAY_KEY = "iron-today";
@@ -19,24 +15,16 @@ const MAX_AGE_MS = 7 * DAY_MS;
 /** The session cookie lasts 14 days (SessionCookie.java); stop an hour early. */
 const SESSION_MS = 14 * DAY_MS - 3_600_000;
 
-type Workout = Pick<
-  PlannedWorkout,
-  "id" | "date" | "sport" | "title" | "description" | "duration_s" | "intensity" | "planned_tss"
->;
+/** The description is left out because it names heart-rate zones. */
+type Workout = Pick<PlannedWorkout, "id" | "date" | "sport" | "title" | "duration_s" | "intensity">;
 
-type Recovery = Pick<RecoveryDay, "date" | "sleep_h" | "deep_h" | "rem_h" | "hrv_ms" | "rhr_bpm">;
-
-/** What the Today tab shows, kept in this browser (ADR 0078). */
+/** The race and the next planned sessions, kept in this browser. Never add health data (ADR 0078). */
 export interface SavedToday {
   version: number;
   athleteId: number;
   savedAt: number;
   authRequired: boolean;
   race: AppStatus["race"];
-  readiness: Readiness | null;
-  todayCall: ReadinessToday | null;
-  recovery: Recovery[];
-  prs: Trends["insights"]["prs"] | null;
   /** Null without a plan; otherwise the days from savedAt to the age limit. */
   workouts: Workout[] | null;
 }
@@ -45,11 +33,7 @@ export interface LiveToday {
   /** When the requests started, so the label never claims newer data. */
   fetchedAt: number;
   athlete: AthleteResponse | null;
-  readiness: Readiness | null;
-  todayCall: ReadinessToday | null;
-  recovery: RecoveryDay[];
   plan: PlanResponse | null;
-  trends: Trends | null;
 }
 
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -111,7 +95,6 @@ function wellFormed(s: SavedToday): boolean {
     typeof s.authRequired === "boolean" &&
     typeof s.race?.name === "string" &&
     typeof s.race.date === "string" &&
-    Array.isArray(s.recovery) &&
     (s.workouts === null || Array.isArray(s.workouts))
   );
 }
@@ -159,7 +142,7 @@ export function confirmSaved({ saved, signedInAt }: Opening, status: AppStatus, 
   return saved;
 }
 
-/** Saves what the Today tab shows. */
+/** Saves the race and the next planned sessions. */
 export function saveToday(status: AppStatus, live: LiveToday, store = browserStore()) {
   const { fetchedAt } = live;
   if (!store || !status.authenticated || status.athlete_id == null || !live.athlete) return;
@@ -173,17 +156,11 @@ export function saveToday(status: AppStatus, live: LiveToday, store = browserSto
       savedAt: fetchedAt,
       authRequired: status.auth_required,
       race: status.race,
-      readiness: live.readiness,
-      todayCall: live.todayCall,
-      recovery: live.recovery.map(({ date, sleep_h, deep_h, rem_h, hrv_ms, rhr_bpm }) => ({
-        date, sleep_h, deep_h, rem_h, hrv_ms, rhr_bpm,
-      })),
-      prs: live.trends?.insights.prs ?? null,
       workouts: live.plan?.plan
         ? live.plan.workouts
             .filter((w) => w.date >= from && w.date <= to)
-            .map(({ id, date, sport, title, description, duration_s, intensity, planned_tss }) => ({
-              id, date, sport, title, description, duration_s, intensity, planned_tss,
+            .map(({ id, date, sport, title, duration_s, intensity }) => ({
+              id, date, sport, title, duration_s, intensity,
             }))
         : null,
     };
@@ -192,9 +169,4 @@ export function saveToday(status: AppStatus, live: LiveToday, store = browserSto
     // Full storage keeps the previous copy; delete it so it cannot outlive newer data.
     forgetToday(store);
   }
-}
-
-/** The readiness call is advice for one day, so it is dropped on any other day. */
-export function callFor(saved: SavedToday, now: number): ReadinessToday | null {
-  return localDay(saved.savedAt) === localDay(now) ? saved.todayCall : null;
 }

@@ -184,7 +184,7 @@ export default function App() {
     setRecovery(rec.days);
     setPlan(pl);
     setCompliance(comp.weeks);
-    return { fetchedAt, athlete: a, readiness: r, todayCall: rt, recovery: rec.days, plan: pl, trends: t };
+    return { fetchedAt, athlete: a, plan: pl };
   }, [beginPmc, acceptPmc, beginTrends, acceptTrends]);
 
   // Range changes refetch only the affected series — no full dashboard reload.
@@ -292,7 +292,7 @@ export default function App() {
   }
 
   const race = status?.race ?? saved?.race;
-  const showSaved = saved !== null && athlete === null;
+  const savedWorkouts = athlete === null ? saved?.workouts : null;
 
   return (
     <div className="app">
@@ -363,7 +363,7 @@ export default function App() {
             <button className="btn tiny" onClick={reload}>Try again</button>
           </div>
         )}
-        {!athlete && !error && !(showSaved && tab === "dashboard") && ["dashboard", "plan", "trends", "settings"].includes(tab) && (
+        {!athlete && !error && !(savedWorkouts && tab === "dashboard") && ["dashboard", "plan", "trends", "settings"].includes(tab) && (
           <div className="card" role="status">Loading your training data…</div>
         )}
         {stravaNotice && (
@@ -377,8 +377,13 @@ export default function App() {
 
         {tab === "dashboard" && (
           <div className="tab-panel">
-            {showSaved && (
-              <SavedTodayView saved={saved} failed={error !== null} onOpenPlan={() => setTab("plan")} />
+            {saved && savedWorkouts && (
+              <SavedTodayView
+                savedAt={saved.savedAt}
+                workouts={savedWorkouts}
+                failed={error !== null}
+                onOpenPlan={() => setTab("plan")}
+              />
             )}
             {todayCall && <TodayCall readiness={todayCall} />}
             {plan?.plan && (

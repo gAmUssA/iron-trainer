@@ -99,4 +99,4 @@ convention existed (the greenfield build + the two shipped feature PRs).
 | [0074](0074-browser-security-headers.md) | Browser security headers | Accepted |
 | [0076](0076-chart-code-loads-on-demand.md) | Chart code loads on demand | Accepted |
 | [0077](0077-self-hosted-fonts.md) | Fonts are served by the app | Accepted |
-| [0078](0078-saved-today-and-page-shell.md) | The browser keeps the Today tab and the page shell | Accepted |
+| [0078](0078-saved-today-and-page-shell.md) | The browser keeps the page shell and the coming sessions | Accepted |

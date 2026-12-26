@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import {
-  callFor, confirmSaved, forgetSession, markSignedIn, openSavedToday, readSavedToday, saveToday,
+  confirmSaved, forgetSession, markSignedIn, openSavedToday, readSavedToday, saveToday,
 } from "./savedToday.ts";
 
 process.env.TZ = "UTC";
@@ -25,7 +25,7 @@ const status = (athleteId: number | null, authRequired = true) => ({
   athlete_id: athleteId,
 });
 const workout = (id: number, date: string) => ({
-  id, date, sport: "Run", title: "Easy", description: null, duration_s: 1800, distance_m: 5000,
+  id, date, sport: "Run", title: "Easy", description: "Z2 140-150 bpm", duration_s: 1800, distance_m: 5000,
   planned_tss: 30, intensity: "easy", steps: [{ secret: 1 }],
 });
 const live = (fetchedAt = NOON) => ({
@@ -50,22 +50,18 @@ test("a signed-in athlete gets the saved day back", () => {
   const saved = readSavedToday(NOON + 60_000, store);
   assert.equal(saved?.athleteId, 7);
   assert.equal(saved?.savedAt, NOON);
-  assert.equal(callFor(saved!, NOON + 60_000)?.call, "rest");
 });
 
-test("only what the Today tab shows is saved", () => {
+test("only the race and the coming sessions are saved, and no health data", () => {
   signInAndSave();
-  const text = store.items.get("iron-today")!;
-  assert.deepEqual(JSON.parse(text).workouts.map((w: { id: number }) => w.id), [2]);
-  assert.ok(!text.includes("secret") && !text.includes("weight_kg") && !text.includes("Ann"));
-});
-
-test("the readiness call is dropped on the next day", () => {
-  signInAndSave();
-  const nextDay = Date.parse("2025-06-11T00:00:01Z");
-  const saved = readSavedToday(nextDay, store);
-  assert.ok(saved);
-  assert.equal(callFor(saved, nextDay), null);
+  assert.deepEqual(JSON.parse(store.items.get("iron-today")!), {
+    version: 1,
+    athleteId: 7,
+    savedAt: NOON,
+    authRequired: true,
+    race: { name: "Race", date: "2025-09-01" },
+    workouts: [{ id: 2, date: "2025-06-10", sport: "Run", title: "Easy", duration_s: 1800, intensity: "easy" }],
+  });
 });
 
 test("nothing is saved or shown without a known sign-in", () => {
@@ -141,7 +137,7 @@ test("unreadable copies and other versions are deleted", () => {
   signInAndSave();
   const good = JSON.parse(store.items.get("iron-today")!);
   for (const bad of ["{", "null", "[]", "5", JSON.stringify({ ...good, version: 0 }),
-    JSON.stringify({ ...good, recovery: null }), JSON.stringify({ ...good, race: null })]) {
+    JSON.stringify({ ...good, workouts: 5 }), JSON.stringify({ ...good, race: null })]) {
     store.setItem("iron-today", bad);
     assert.equal(readSavedToday(NOON, store), null, bad);
     assert.equal(store.items.has("iron-today"), false, bad);

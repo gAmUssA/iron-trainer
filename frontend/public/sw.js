@@ -65,6 +65,13 @@ self.addEventListener("fetch", (event) => {
       network.then((r) => saveShell(r.clone())).catch((e) => console.warn("Page shell not saved:", e)),
     );
     event.respondWith(page(network));
+  } else if (url.pathname === "/") {
+    // LazyBoundary asks for the page before it reloads for a missing chunk. Saving that
+    // answer first means the reload cannot be given the old page again.
+    event.respondWith(fetch(request).then(async (r) => {
+      await saveShell(r.clone()).catch((e) => console.warn("Page shell not saved:", e));
+      return r;
+    }));
   } else if (url.pathname === "/theme.js" || url.pathname.startsWith("/assets/")) {
     event.respondWith(savedCopy(request).then((saved) => saved ?? fetch(request)));
   }

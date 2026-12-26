@@ -114,6 +114,14 @@ test("a new build is shown at once when the server answers, and saved", async ()
   assert.equal(await (await (await b.request("/assets/two.js", "cors")).answer).text(), "two");
 });
 
+test("asking for the page before a reload saves the new build", async () => {
+  const b = await installed();
+  b.deploy("two");
+  assert.equal(await (await (await b.request("/", "cors")).answer).text(), shell("two"));
+  b.up = false;
+  assert.equal(await b.open(), shell("two"));
+});
+
 test("a build with a missing file does not replace the saved page", async () => {
   const b = await installed();
   b.deploy("two");
