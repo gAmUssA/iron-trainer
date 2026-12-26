@@ -99,3 +99,4 @@ convention existed (the greenfield build + the two shipped feature PRs).
 | [0074](0074-browser-security-headers.md) | Browser security headers | Accepted |
 | [0076](0076-chart-code-loads-on-demand.md) | Chart code loads on demand | Accepted |
 | [0077](0077-self-hosted-fonts.md) | Fonts are served by the app | Accepted |
+| [0079](0079-saved-ai-race-day-plan.md) | The Nutrition tab reuses the last AI race-day plan | Accepted |
