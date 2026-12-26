@@ -14,8 +14,10 @@ import {
   type WeekCompliance,
   type WeekVolume,
 } from "./api";
-import { PmcChart, ReadinessCard } from "./components/Dashboards";
+import { LazyBoundary, lazyChunk } from "./components/LazyBoundary";
 import { LoginScreen } from "./components/LoginScreen";
+import { PrCards } from "./components/PrCards";
+import { ReadinessCard } from "./components/ReadinessCard";
 import { NutritionView } from "./components/NutritionView";
 import { PlanView } from "./components/PlanView";
 import { RaceCard } from "./components/RaceCard";
@@ -26,12 +28,15 @@ import { AppleLinkCard } from "./components/AppleLinkCard";
 import { TestsView } from "./components/TestsView";
 import { TodayCall } from "./components/TodayCall";
 import { TodaySessionCard } from "./components/TodaySessionCard";
-import { PrCards, TrendsView } from "./components/TrendsView";
-import { RecoveryTrendsView } from "./components/RecoveryTrendsView";
-import { WhoopView } from "./components/WhoopView";
 import { useTheme } from "./theme";
 import { useUnits } from "./units";
 import { startTour } from "./tour";
+
+// The chart tabs load on first open, so Today does not download recharts.
+const FitnessTab = lazyChunk(() => import("./components/FitnessTab").then((m) => m.FitnessTab));
+const RecoveryTrendsView = lazyChunk(() =>
+  import("./components/RecoveryTrendsView").then((m) => m.RecoveryTrendsView));
+const WhoopView = lazyChunk(() => import("./components/WhoopView").then((m) => m.WhoopView));
 
 type Tab = "dashboard" | "plan" | "trends" | "recovery" | "whoop" | "nutrition" | "tests" | "settings";
 
@@ -379,24 +384,20 @@ export default function App() {
             and personal records live on the Today tab; tests have their own tab.) */}
         {tab === "trends" && (
           <div className="tab-panel">
-            {pmcTotal > 0 ? (
-              <PmcChart days={pmc} range={pmcRange} onRange={changePmcRange} />
-            ) : (
-              <div className="card">
-                <p className="muted">Connect Strava and sync to populate your fitness chart.</p>
-              </div>
-            )}
-            {trends && (
-              <TrendsView
+            <LazyBoundary>
+              <FitnessTab
+                pmc={pmc}
+                pmcTotal={pmcTotal}
+                pmcRange={pmcRange}
+                onPmcRange={changePmcRange}
                 trends={trends}
                 weekly={weekly}
-                pmc={pmc}
-                range={trendsRange}
-                onRange={changeTrendsRange}
+                trendsRange={trendsRange}
+                onTrendsRange={changeTrendsRange}
                 connected={athlete?.connected ?? false}
                 onSynced={safeLoad}
               />
-            )}
+            </LazyBoundary>
           </div>
         )}
 
@@ -404,14 +405,18 @@ export default function App() {
             Self-fetches recovery history (seq-guarded) via its own RangePicker. */}
         {tab === "recovery" && (
           <div className="tab-panel">
-            <RecoveryTrendsView />
+            <LazyBoundary>
+              <RecoveryTrendsView />
+            </LazyBoundary>
           </div>
         )}
 
         {/* WHOOP — export-ZIP upload + overlay vs Apple Health / Strava load. */}
         {tab === "whoop" && (
           <div className="tab-panel">
-            <WhoopView />
+            <LazyBoundary>
+              <WhoopView />
+            </LazyBoundary>
           </div>
         )}
 

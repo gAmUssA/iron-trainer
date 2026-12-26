@@ -98,4 +98,5 @@ convention existed (the greenfield build + the two shipped feature PRs).
 | [0073](0073-ci-builds-the-production-image.md) | CI builds and starts the production image | Accepted |
 | [0074](0074-browser-security-headers.md) | Browser security headers | Accepted |
 | [0075](0075-skip-flyway-when-schema-is-current.md) | Skip Flyway at boot when the schema is current | Accepted |
+| [0076](0076-chart-code-loads-on-demand.md) | Chart code loads on demand | Accepted |
 | [0077](0077-self-hosted-fonts.md) | Fonts are served by the app | Accepted |

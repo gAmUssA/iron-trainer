@@ -207,3 +207,28 @@ enum NightAssembler {
         }
     }
 }
+
+/// The days one sync may post. A night D holds samples that start from 15:00 on D-1 and a
+/// day D those from midnight, so reading from the midnight before `firstDay` covers every
+/// posted record in full. Older records are only partly covered and are dropped: the
+/// server would replace the full values it already has with them.
+struct SyncWindow {
+    let firstDay: Date
+    let readStart: Date
+    private let calendar: Calendar
+
+    /// Covers the `days` calendar days before `now`, plus today.
+    init(days: Int, now: Date, calendar: Calendar = .current) {
+        let oldest = calendar.date(byAdding: .day, value: -days, to: now)
+            ?? now.addingTimeInterval(-Double(days) * 86_400)
+        firstDay = calendar.startOfDay(for: oldest)
+        // Twelve hours before midnight is the previous date, also around a clock change.
+        readStart = calendar.startOfDay(for: firstDay.addingTimeInterval(-12 * 3600))
+        self.calendar = calendar
+    }
+
+    func records(sleep: [SleepSample], quantities: [QuantitySample]) -> [DailyRecovery] {
+        NightAssembler.assemble(sleep: sleep, quantities: quantities, calendar: calendar)
+            .filter { $0.day >= firstDay }
+    }
+}
