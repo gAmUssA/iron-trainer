@@ -83,4 +83,19 @@ final class HealthIngestClientTests: XCTestCase {
         XCTAssertEqual(window(nil), 180)                 // new install or pairing
         XCTAssertEqual(window(day(2026, 12, 25)), 7)     // clock moved back
     }
+
+    func testUpdateFromAnEarlierBuildSendsTheFullHistoryOnce() throws {
+        let suite = "HealthIngestClientTests.fullSync"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let now = day(2026, 12, 26)
+        func window() -> Int {
+            NativeHealthSync.windowDays(
+                lastFullSync: defaults.object(forKey: NativeHealthSync.lastFullSyncKey) as? Date, now: now)
+        }
+        defaults.set(now, forKey: "healthkit.lastFullSync")   // written by the earlier build
+        XCTAssertEqual(window(), 180)
+        defaults.set(now, forKey: NativeHealthSync.lastFullSyncKey)
+        XCTAssertEqual(window(), 7)
+    }
 }

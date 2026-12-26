@@ -1,10 +1,10 @@
 import { Component, useEffect, useState, type ReactNode } from "react";
 import { callFor, forgetToday, type SavedToday } from "../savedToday";
-import { ReadinessCard } from "./Dashboards";
+import { ReadinessCard } from "./ReadinessCard";
 import { RecoveryCard } from "./RecoveryCard";
 import { TodayCall } from "./TodayCall";
 import { TodaySessionCard } from "./TodaySessionCard";
-import { PrCards } from "./TrendsView";
+import { PrCards } from "./PrCards";
 
 function savedTime(ms: number): string {
   return new Date(ms).toLocaleString(undefined, {
