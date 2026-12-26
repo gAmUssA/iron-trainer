@@ -18,7 +18,8 @@ import java.util.List;
 @ApplicationScoped
 // The native build cannot read replies into the nested records without this.
 @RegisterForReflection
-@RegisterAiService
+// Each prompt is complete on its own, so no chat history is kept or sent.
+@RegisterAiService(chatMemoryProviderSupplier = RegisterAiService.NoChatMemoryProviderSupplier.class)
 public interface NutritionAi {
 
     @SystemMessage("""
