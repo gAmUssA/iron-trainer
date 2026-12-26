@@ -6,7 +6,6 @@ import io.gamov.irontrainer.auth.SessionCookie;
 import io.gamov.irontrainer.races.Races;
 import io.gamov.irontrainer.strava.StravaOAuth;
 import jakarta.inject.Inject;
-import jakarta.transaction.Transactional;
 import jakarta.ws.rs.CookieParam;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.POST;
@@ -49,7 +48,6 @@ public class StatusResource {
     @GET
     @Path("/status")
     @Produces(MediaType.APPLICATION_JSON)
-    @Transactional
     public Map<String, Object> status() {
         Integer aid = current.idOrNull();
         Athlete a = aid == null ? null : Athlete.findById(aid);
@@ -74,7 +72,6 @@ public class StatusResource {
     @GET
     @Path("/me")
     @Produces(MediaType.APPLICATION_JSON)
-    @Transactional
     public Map<String, Object> me() {
         Integer aid = current.idOrNull();
         Map<String, Object> out = new LinkedHashMap<>();

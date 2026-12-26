@@ -72,7 +72,6 @@ public class HealthResource {
     @GET
     @Path("/recovery")
     @Produces(MediaType.APPLICATION_JSON)
-    @jakarta.transaction.Transactional
     public Map<String, Object> recovery(@QueryParam("days") String daysParam) {
         int aid = current.require();
         // Params.intParam (not a raw @QueryParam int) → 422 on a non-numeric value,

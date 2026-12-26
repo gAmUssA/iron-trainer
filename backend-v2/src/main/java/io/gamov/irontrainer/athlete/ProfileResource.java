@@ -10,7 +10,6 @@ import io.gamov.irontrainer.plan.PlanTargets;
 import io.gamov.irontrainer.util.PyJson;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import jakarta.inject.Inject;
-import jakarta.transaction.Transactional;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.PUT;
@@ -51,7 +50,6 @@ public class ProfileResource {
     @GET
     @Path("/athlete")
     @Produces(MediaType.APPLICATION_JSON)
-    @Transactional
     public Map<String, Object> getProfile() {
         return profileResponse(Athlete.findById(current.require()));
     }
