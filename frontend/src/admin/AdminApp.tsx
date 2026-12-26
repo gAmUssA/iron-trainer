@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { timeAgo } from "../api";
-import { MiniSpark } from "../components/Dashboards";
+import { LazyBoundary } from "../components/LazyBoundary";
+import { LazyMiniSpark, MiniSparkLoading } from "../components/LazyMiniSpark";
 import {
   adminApi,
   AdminUnauthorized,
@@ -279,12 +280,14 @@ function HealthView({ onLogout }: { onLogout: () => void }) {
         <>
           <h2 className="admin-subhead">Daily failure trend</h2>
           <div className="card">
-            <MiniSpark
-              title="Failure rate"
-              unit="%"
-              color="var(--bad)"
-              data={(data?.daily ?? []).map((d) => ({ x: d.date, v: Math.round(d.failure_rate * 1000) / 10 }))}
-            />
+            <LazyBoundary fallback={<MiniSparkLoading />}>
+              <LazyMiniSpark
+                title="Failure rate"
+                unit="%"
+                color="var(--bad)"
+                data={(data?.daily ?? []).map((d) => ({ x: d.date, v: Math.round(d.failure_rate * 1000) / 10 }))}
+              />
+            </LazyBoundary>
           </div>
         </>
       )}

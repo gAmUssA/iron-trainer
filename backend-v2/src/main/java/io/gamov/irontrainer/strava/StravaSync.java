@@ -11,6 +11,7 @@ import jakarta.inject.Inject;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +32,8 @@ public class StravaSync {
     // Cap device-detail lookups per run so a big backfill stays responsive and
     // survives rate limits (services.run_sync passes max_fetches=200).
     private static final int DEVICE_FETCH_CAP = 200;
+    // One bind parameter per id: far below PostgreSQL's limit of 65,535 per statement.
+    private static final int LOOKUP_BATCH = 500;
 
     @Inject
     StravaTokens tokens;
@@ -164,8 +167,8 @@ public class StravaSync {
 
     /** upsert_activities: map each raw activity, dedup the batch by id, then
      * insert-or-update by Strava id (device_name / is_duplicate are preserved on
-     * update — _map_activity doesn't touch them). */
-    private int upsert(int aid, List<Map<String, Object>> raw) {
+     * update — _map_activity doesn't touch them). Package-private for its test. */
+    int upsert(int aid, List<Map<String, Object>> raw) {
         Thresholds th = MetricsWrite.thresholds(aid);
         Map<Long, Map<String, Object>> byId = new LinkedHashMap<>();  // last-wins per id
         for (Map<String, Object> r : raw) {
@@ -173,9 +176,11 @@ public class StravaSync {
             if (!(r.get("id") instanceof Number id) || id.longValue() == 0) continue;
             byId.put(id.longValue(), StravaMapping.mapActivity(r, th, aid));
         }
-        for (Map<String, Object> m : byId.values()) {
-            long id = ((Number) m.get("id")).longValue();
-            Activity a = Activity.findById(id);
+        Map<Long, Activity> existing = loadByIds(List.copyOf(byId.keySet()));
+        for (Map.Entry<Long, Map<String, Object>> e : byId.entrySet()) {
+            long id = e.getKey();
+            Map<String, Object> m = e.getValue();
+            Activity a = existing.get(id);
             boolean isNew = a == null;
             if (isNew) {
                 a = new Activity();
@@ -186,6 +191,19 @@ public class StravaSync {
             if (isNew) a.persist();
         }
         return byId.size();
+    }
+
+    /** The stored rows among the given ids, whichever athlete owns them: the id
+     * is the primary key, so leaving a foreign row out would insert it again. */
+    private static Map<Long, Activity> loadByIds(List<Long> ids) {
+        Map<Long, Activity> out = new HashMap<>();
+        for (int from = 0; from < ids.size(); from += LOOKUP_BATCH) {
+            List<Long> batch = ids.subList(from, Math.min(from + LOOKUP_BATCH, ids.size()));
+            for (Activity a : Activity.<Activity>list("id in ?1", batch)) {
+                out.put(a.id, a);
+            }
+        }
+        return out;
     }
 
     private static void applyMapped(Activity a, Map<String, Object> m, boolean isNew) {

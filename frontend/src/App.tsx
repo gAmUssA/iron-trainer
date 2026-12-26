@@ -14,8 +14,10 @@ import {
   type WeekCompliance,
   type WeekVolume,
 } from "./api";
-import { PmcChart, ReadinessCard } from "./components/Dashboards";
+import { LazyBoundary, lazyChunk } from "./components/LazyBoundary";
 import { LoginScreen } from "./components/LoginScreen";
+import { PrCards } from "./components/PrCards";
+import { ReadinessCard } from "./components/ReadinessCard";
 import { NutritionView } from "./components/NutritionView";
 import { PlanView } from "./components/PlanView";
 import { RaceCard } from "./components/RaceCard";
@@ -26,12 +28,16 @@ import { AppleLinkCard } from "./components/AppleLinkCard";
 import { TestsView } from "./components/TestsView";
 import { TodayCall } from "./components/TodayCall";
 import { TodaySessionCard } from "./components/TodaySessionCard";
-import { PrCards, TrendsView } from "./components/TrendsView";
-import { RecoveryTrendsView } from "./components/RecoveryTrendsView";
-import { WhoopView } from "./components/WhoopView";
+import { prefetchWhenIdle } from "./prefetch";
 import { useTheme } from "./theme";
 import { useUnits } from "./units";
 import { startTour } from "./tour";
+
+// Chart tabs load on demand, so Today does not wait for recharts.
+const FitnessTab = lazyChunk(() => import("./components/FitnessTab").then((m) => m.FitnessTab));
+const RecoveryTrendsView = lazyChunk(() =>
+  import("./components/RecoveryTrendsView").then((m) => m.RecoveryTrendsView));
+const WhoopView = lazyChunk(() => import("./components/WhoopView").then((m) => m.WhoopView));
 
 type Tab = "dashboard" | "plan" | "trends" | "recovery" | "whoop" | "nutrition" | "tests" | "settings";
 
@@ -65,6 +71,33 @@ function fmtRaceDate(dateStr: string): string {
   });
 }
 
+interface SeriesRequest { range: number; id: number }
+
+/** Orders one chart's requests, whoever sends them: a response or failure counts
+ * only if its range is still selected and nothing newer is on screen. */
+function useSeriesRequests() {
+  const series = useRef({ range: DEFAULT_CHART_DAYS, started: 0, shown: 0 });
+  const [error, setError] = useState<string | null>(null);
+  const begin = useCallback((range = series.current.range): SeriesRequest => {
+    series.current.range = range;
+    return { range, id: ++series.current.started };
+  }, []);
+  const isCurrent = useCallback(
+    (req: SeriesRequest) => req.range === series.current.range && req.id >= series.current.shown,
+    [],
+  );
+  const accept = useCallback((req: SeriesRequest) => {
+    if (!isCurrent(req)) return false;
+    series.current.shown = req.id;
+    setError(null);
+    return true;
+  }, [isCurrent]);
+  const fail = useCallback((req: SeriesRequest, e: unknown) => {
+    if (isCurrent(req)) setError(String(e));
+  }, [isCurrent]);
+  return { begin, accept, fail, error };
+}
+
 export default function App() {
   const { theme, toggle } = useTheme();
   const { unit, toggle: toggleUnit } = useUnits();
@@ -87,7 +120,13 @@ export default function App() {
   const [recovery, setRecovery] = useState<RecoveryDay[]>([]);
   const [plan, setPlan] = useState<PlanResponse | null>(null);
   const [compliance, setCompliance] = useState<WeekCompliance[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setError] = useState<string | null>(null);
+  const { begin: beginPmc, accept: acceptPmc, fail: failPmc, error: pmcError } = useSeriesRequests();
+  const {
+    begin: beginTrends, accept: acceptTrends, fail: failTrends, error: trendsError,
+  } = useSeriesRequests();
+  // Kept apart so a full load that skipped a chart cannot clear that chart's error.
+  const error = loadError ?? pmcError ?? trendsError;
   const [stravaNotice, setStravaNotice] = useState<string | null>(null);
 
   // Surface the OAuth outcome the backend redirected us back with, then clean the URL.
@@ -106,12 +145,15 @@ export default function App() {
     }
   }, []);
 
+  // Must not depend on the selected ranges: a new identity re-runs the first load.
   const loadData = useCallback(async () => {
+    const pmcReq = beginPmc();
+    const trendsReq = beginTrends();
     const [a, p, w, t, r, rt, rec, pl, comp] = await Promise.all([
       api.athlete(),
-      api.pmc(pmcRange),
+      api.pmc(pmcReq.range),
       api.weekly(),
-      api.trends(trendsRange),
+      api.trends(trendsReq.range),
       api.readiness(),
       // Best-effort: the banner is optional garnish — a transient failure (or
       // an older backend without the endpoint) must not reject the whole load.
@@ -122,43 +164,41 @@ export default function App() {
       api.compliance(),
     ]);
     setAthlete(a);
-    setPmc(p.days);
-    setPmcTotal(p.total_days);
+    if (acceptPmc(pmcReq)) {
+      setPmc(p.days);
+      setPmcTotal(p.total_days);
+    }
     setWeekly(w.weeks);
-    setTrends(t);
+    if (acceptTrends(trendsReq)) setTrends(t);
     setReadiness(r);
     setTodayCall(rt);
     setRecovery(rec.days);
     setPlan(pl);
     setCompliance(comp.weeks);
-  }, [pmcRange, trendsRange]);
+  }, [beginPmc, acceptPmc, beginTrends, acceptTrends]);
 
   // Range changes refetch only the affected series — no full dashboard reload.
-  // Sequence counters drop out-of-order responses: rapid 3m → All → 6m clicks
-  // must not let a slow earlier request overwrite the latest selection.
-  const pmcReq = useRef(0);
-  const trendsReq = useRef(0);
   const changePmcRange = useCallback((days: number) => {
     setPmcRange(days);
-    const seq = ++pmcReq.current;
+    const req = beginPmc(days);
     api.pmc(days)
       .then((r) => {
-        if (seq !== pmcReq.current) return; // stale response
+        if (!acceptPmc(req)) return; // stale response
         setPmc(r.days);
         setPmcTotal(r.total_days);
       })
-      .catch((e) => setError(String(e)));
-  }, []);
+      .catch((e) => failPmc(req, e));
+  }, [beginPmc, acceptPmc, failPmc]);
   const changeTrendsRange = useCallback((days: number) => {
     setTrendsRange(days);
-    const seq = ++trendsReq.current;
+    const req = beginTrends(days);
     api.trends(days)
       .then((t) => {
-        if (seq !== trendsReq.current) return; // stale response
+        if (!acceptTrends(req)) return; // stale response
         setTrends(t);
       })
-      .catch((e) => setError(String(e)));
-  }, []);
+      .catch((e) => failTrends(req, e));
+  }, [beginTrends, acceptTrends, failTrends]);
 
   // Post-action refreshes (sync, save, plan changes) are fire-and-forget from the
   // child components, so errors must be caught HERE or they vanish as unhandled
@@ -190,6 +230,13 @@ export default function App() {
       ),
     );
   }, [loadData]);
+
+  const dataArrived = athlete != null;
+  useEffect(() => {
+    if (dataArrived) {
+      prefetchWhenIdle([FitnessTab.prefetch, RecoveryTrendsView.prefetch, WhoopView.prefetch]);
+    }
+  }, [dataArrived]);
 
   function launchTour() {
     setTab("dashboard");
@@ -345,24 +392,20 @@ export default function App() {
             and personal records live on the Today tab; tests have their own tab.) */}
         {tab === "trends" && (
           <div className="tab-panel">
-            {pmcTotal > 0 ? (
-              <PmcChart days={pmc} range={pmcRange} onRange={changePmcRange} />
-            ) : (
-              <div className="card">
-                <p className="muted">Connect Strava and sync to populate your fitness chart.</p>
-              </div>
-            )}
-            {trends && (
-              <TrendsView
+            <LazyBoundary>
+              <FitnessTab
+                pmc={pmc}
+                pmcTotal={pmcTotal}
+                pmcRange={pmcRange}
+                onPmcRange={changePmcRange}
                 trends={trends}
                 weekly={weekly}
-                pmc={pmc}
-                range={trendsRange}
-                onRange={changeTrendsRange}
+                trendsRange={trendsRange}
+                onTrendsRange={changeTrendsRange}
                 connected={athlete?.connected ?? false}
                 onSynced={safeLoad}
               />
-            )}
+            </LazyBoundary>
           </div>
         )}
 
@@ -370,14 +413,18 @@ export default function App() {
             Self-fetches recovery history (seq-guarded) via its own RangePicker. */}
         {tab === "recovery" && (
           <div className="tab-panel">
-            <RecoveryTrendsView />
+            <LazyBoundary>
+              <RecoveryTrendsView />
+            </LazyBoundary>
           </div>
         )}
 
         {/* WHOOP — export-ZIP upload + overlay vs Apple Health / Strava load. */}
         {tab === "whoop" && (
           <div className="tab-panel">
-            <WhoopView />
+            <LazyBoundary>
+              <WhoopView />
+            </LazyBoundary>
           </div>
         )}
 

@@ -28,7 +28,7 @@
   --mark: #ffffff;
   --dot-off: #3a3f48;
 
-  --font: "Space Grotesk", system-ui, -apple-system, sans-serif;
+  --font: "Space Grotesk Variable", system-ui, -apple-system, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, monospace;
   color-scheme: dark;
 }
@@ -93,6 +93,10 @@ a { color: inherit; }
 .content { max-width: 1140px; margin: 0 auto; padding: 0 24px 80px; }
 /* minmax(0, …) lets charts shrink below their content width on phones. */
 .tab-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; animation: fadein 0.3s ease both; }
+/* Chart chunk still loading: keep the footer below the fold so it does not jump. */
+.tab-loading { min-height: 100vh; padding: 4px 2px; }
+/* Height of a rendered MiniSpark. */
+.mini-loading { height: 142px; }
 .content > .card { margin-bottom: 16px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -700,6 +704,7 @@ code { font-family: var(--mono); background: var(--panel-2); padding: 1px 5px; b
 .recovery-tile .delta.down { color: var(--bad); }
 :root[data-theme="light"] .recovery-tile .delta.up { color: #15803d; }
 .recovery-tile .spark { margin-top: 6px; }
+.recovery-tile .spark-line { display: block; width: calc(100% - 4px); height: 34px; margin: 0 2px; overflow: visible; }
 
 /* Sign in with Apple (bean 3e6w) — HIG button: black on light, white on dark. */
 .apple-btn {

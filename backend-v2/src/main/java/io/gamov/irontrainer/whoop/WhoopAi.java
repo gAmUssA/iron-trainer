@@ -11,7 +11,8 @@ import jakarta.enterprise.context.ApplicationScoped;
  * text (the web UI renders it pre-wrapped, no markdown pipeline). */
 // Not the default request scope: these calls also run in background jobs.
 @ApplicationScoped
-@RegisterAiService
+// Each prompt is complete on its own, so no chat history is kept or sent.
+@RegisterAiService(chatMemoryProviderSupplier = RegisterAiService.NoChatMemoryProviderSupplier.class)
 public interface WhoopAi {
 
     @SystemMessage("""

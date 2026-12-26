@@ -1,6 +1,7 @@
 package io.gamov.irontrainer.app;
 
 import io.gamov.irontrainer.auth.CurrentAthlete;
+import io.gamov.irontrainer.health.DailyRecoveryStore;
 import io.gamov.irontrainer.health.HealthIngest;
 import io.gamov.irontrainer.health.HealthIngestLog;
 import io.gamov.irontrainer.readiness.DailyRecovery;
@@ -39,6 +40,9 @@ public class HealthResource {
 
     @Inject
     CurrentAthlete current;
+
+    @Inject
+    DailyRecoveryStore recoveryStore;
 
     @GET
     @Produces(MediaType.APPLICATION_JSON)
@@ -145,19 +149,15 @@ public class HealthResource {
         Map<String, Object> payload = parsed instanceof Map<?, ?> mp ? (Map<String, Object>) mp : Map.of();
         HealthIngest.Result r = HealthIngest.parsePayload(payload);
         int stored = 0;
-        for (Map.Entry<String, Map<String, Object>> e : r.days.entrySet()) {
-            try {
-                // Resolve the athlete INSIDE the per-day try, like FastAPI (whose
-                // upsert_daily_recovery calls current_athlete_id): an auth failure
-                // (401) is caught here and swallowed, so an unauthenticated caller
-                // with data gets {ok:true, days:0} — NOT a 401. Matches
-                // health_router.ingest's `except Exception`.
-                int aid = current.require();
-                upsertDailyRecovery(aid, e.getKey(), e.getValue());
-                stored++;
-            } catch (Exception ex) {   // one bad day (or a 401) must not 500 the batch
-                LOG.warnf("Recovery upsert failed for %s: %s", e.getKey(), ex.toString());
-            }
+        try {
+            // Resolve the athlete INSIDE the try, like FastAPI (whose
+            // upsert_daily_recovery calls current_athlete_id): an auth failure
+            // (401) is caught here and swallowed, so an unauthenticated caller
+            // with data gets {ok:true, days:0} — NOT a 401. Matches
+            // health_router.ingest's `except Exception`.
+            stored = recoveryStore.upsert(current.require(), r.days);
+        } catch (Exception ex) {   // a 401 must not 500 the batch
+            LOG.warnf("Recovery upsert failed for %d days: %s", r.days.size(), ex.toString());
         }
         // NOTE: cycling_ftp_w is captured into daily_recovery (trend), but we do
         // NOT auto-seed Athlete.ftp / bike zones here — that needs latest-by-
@@ -221,92 +221,5 @@ public class HealthResource {
         } catch (Exception e) {
             LOG.warnf("health_ingest_log write failed (ingest itself unaffected): %s", e.toString());
         }
-    }
-
-    /** upsert_daily_recovery: merge one day's fields, last-write-wins per field,
-     * bump updated_at. Own transaction so one bad day doesn't roll back the batch. */
-    private static void upsertDailyRecovery(int aid, String day, Map<String, Object> fields) {
-        QuarkusTransaction.requiringNew().run(() -> {
-            DailyRecovery row = DailyRecovery
-                    .<DailyRecovery>find("athleteId = ?1 and date = ?2", aid, day).firstResult();
-            if (row == null) {
-                row = new DailyRecovery();
-                row.athleteId = aid;
-                row.date = day;
-                row.persist();
-            }
-            applyFields(row, fields);
-            row.updatedAt = PyJson.utcNowIso();
-        });
-    }
-
-    private static void applyFields(DailyRecovery row, Map<String, Object> f) {
-        if (f.get("sleep_h") != null) {
-            row.sleepH = asD(f.get("sleep_h"));
-        }
-        if (f.get("deep_h") != null) {
-            row.deepH = asD(f.get("deep_h"));
-        }
-        if (f.get("rem_h") != null) {
-            row.remH = asD(f.get("rem_h"));
-        }
-        if (f.get("awake_h") != null) {
-            row.awakeH = asD(f.get("awake_h"));
-        }
-        if (f.get("sleep_start") != null) {
-            row.sleepStart = (String) f.get("sleep_start");
-        }
-        if (f.get("sleep_end") != null) {
-            row.sleepEnd = (String) f.get("sleep_end");
-        }
-        if (f.get("hrv_ms") != null) {
-            row.hrvMs = asD(f.get("hrv_ms"));
-        }
-        if (f.get("rhr_bpm") != null) {
-            row.rhrBpm = asD(f.get("rhr_bpm"));
-        }
-        if (f.get("weight_kg") != null) {
-            row.weightKg = asD(f.get("weight_kg"));
-        }
-        if (f.get("body_fat_pct") != null) {
-            row.bodyFatPct = asD(f.get("body_fat_pct"));
-        }
-        if (f.get("bmi") != null) {
-            row.bmi = asD(f.get("bmi"));
-        }
-        if (f.get("vo2max") != null) {
-            row.vo2max = asD(f.get("vo2max"));
-        }
-        if (f.get("respiratory_rate") != null) {
-            row.respiratoryRate = asD(f.get("respiratory_rate"));
-        }
-        if (f.get("wrist_temp_c") != null) {
-            row.wristTempC = asD(f.get("wrist_temp_c"));
-        }
-        if (f.get("hr_recovery_bpm") != null) {
-            row.hrRecoveryBpm = asD(f.get("hr_recovery_bpm"));
-        }
-        if (f.get("spo2_pct") != null) {
-            row.spo2Pct = asD(f.get("spo2_pct"));
-        }
-        if (f.get("active_energy_kcal") != null) {
-            row.activeEnergyKcal = asD(f.get("active_energy_kcal"));
-        }
-        if (f.get("exercise_min") != null) {
-            row.exerciseMin = asD(f.get("exercise_min"));
-        }
-        if (f.get("step_count") != null) {
-            row.stepCount = asD(f.get("step_count"));
-        }
-        if (f.get("cycling_ftp_w") != null) {
-            row.cyclingFtpW = asD(f.get("cycling_ftp_w"));
-        }
-        if (f.get("source") != null) {
-            row.source = String.valueOf(f.get("source"));   // HRV provenance (bean aydv)
-        }
-    }
-
-    private static Double asD(Object v) {
-        return v instanceof Number n ? n.doubleValue() : null;
     }
 }
