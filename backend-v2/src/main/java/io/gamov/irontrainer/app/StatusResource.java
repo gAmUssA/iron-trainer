@@ -65,6 +65,7 @@ public class StatusResource {
         out.put("anthropic_configured", anthropicConfigured());
         out.put("auth_required", authRequired);
         out.put("authenticated", aid != null);
+        out.put("athlete_id", aid);  // the web app checks its saved copy against this (ADR 0078)
         return out;
     }
 

@@ -5,7 +5,9 @@ import type { RecoveryDay } from "../api";
  * latest value, 7-day sparkline, and a delta vs the personal baseline — so a
  * sliding HRV is visible BEFORE it's bad enough to flip the readiness call.
  * Rendered only when data exists; the pipeline is optional. */
-export function RecoveryCard({ days }: { days: RecoveryDay[] }) {
+export function RecoveryCard({ days }: {
+  days: Pick<RecoveryDay, "date" | "sleep_h" | "deep_h" | "rem_h" | "hrv_ms" | "rhr_bpm">[];
+}) {
   // API is newest-first; charts read left→right oldest-first.
   const series = [...days].reverse();
   const latest = days[0];

@@ -91,7 +91,7 @@ class StatusEndpointsTest {
                 "{\"version\":\"0.1.0\","
                         + "\"race\":{\"name\":\"Test Race\",\"date\":\"2025-09-26\",\"distance\":\"70.3\"},"
                         + "\"strava_configured\":true,\"anthropic_configured\":false,"
-                        + "\"auth_required\":false,\"authenticated\":true}");
+                        + "\"auth_required\":false,\"authenticated\":true,\"athlete_id\":" + seededAthlete + "}");
     }
 
     @Test
@@ -141,7 +141,8 @@ class StatusEndpointsTest {
                 .body("strava_configured", instanceOf(Boolean.class))
                 .body("anthropic_configured", instanceOf(Boolean.class))
                 .body("auth_required", instanceOf(Boolean.class))
-                .body("authenticated", instanceOf(Boolean.class));
+                .body("authenticated", instanceOf(Boolean.class))
+                .body("$", hasKey("athlete_id"));
     }
 
     @Test

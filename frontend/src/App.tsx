@@ -28,7 +28,9 @@ import { TodayCall } from "./components/TodayCall";
 import { TodaySessionCard } from "./components/TodaySessionCard";
 import { PrCards, TrendsView } from "./components/TrendsView";
 import { RecoveryTrendsView } from "./components/RecoveryTrendsView";
+import { SavedTodayView } from "./components/SavedTodayView";
 import { WhoopView } from "./components/WhoopView";
+import { confirmSaved, forgetSession, openSavedToday, saveToday } from "./savedToday";
 import { useTheme } from "./theme";
 import { useUnits } from "./units";
 import { startTour } from "./tour";
@@ -101,7 +103,13 @@ export default function App() {
     window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
   }, []);
-  const [status, setStatus] = useState<AppStatus | null>(null);
+  const [status, setStatusState] = useState<AppStatus | null>(null);
+  const [opening] = useState(() => openSavedToday(window.location.search));
+  const [saved, setSaved] = useState(opening.saved);
+  const setStatus = useCallback((s: AppStatus) => {
+    setStatusState(s);
+    setSaved(confirmSaved(opening, s));
+  }, [opening]);
   const [athlete, setAthlete] = useState<AthleteResponse | null>(null);
   const [pmc, setPmc] = useState<PmcDay[]>([]);
   const [pmcTotal, setPmcTotal] = useState(0);
@@ -141,6 +149,7 @@ export default function App() {
 
   // Must not depend on the selected ranges: a new identity re-runs the first load.
   const loadData = useCallback(async () => {
+    const fetchedAt = Date.now();
     const pmcReq = beginPmc();
     const trendsReq = beginTrends();
     const [a, p, w, t, r, rt, rec, pl, comp] = await Promise.all([
@@ -169,6 +178,7 @@ export default function App() {
     setRecovery(rec.days);
     setPlan(pl);
     setCompliance(comp.weeks);
+    return { fetchedAt, athlete: a, readiness: r, todayCall: rt, recovery: rec.days, plan: pl, trends: t };
   }, [beginPmc, acceptPmc, beginTrends, acceptTrends]);
 
   // Range changes refetch only the affected series — no full dashboard reload.
@@ -199,22 +209,32 @@ export default function App() {
   // rejections and the UI silently keeps stale data.
   const safeLoad = useCallback(() => {
     loadData()
-      .then(() => setError(null))
+      .then((live) => {
+        setError(null);
+        if (status) saveToday(status, live);
+      })
       .catch((e) => setError(String(e)));
-  }, [loadData]);
+  }, [loadData, status]);
 
   const reload = useCallback(() => {
-    Promise.all([api.status().then(setStatus), loadData()])
-      .then(() => setError(null))
+    const st = api.status();
+    Promise.all([st, loadData(), st.then(setStatus)])
+      .then(([s, live]) => {
+        setError(null);
+        saveToday(s, live);
+      })
       .catch((e) => setError(String(e)));
-  }, [loadData]);
+  }, [loadData, setStatus]);
 
   useEffect(() => {
     // Data starts alongside status to save a round trip. A signed-out visitor's
     // data calls 401, so a data error only counts once status allows the data.
     const st = api.status();
     const data = loadData();
-    st.then(setStatus).catch((e) => setError(String(e)));
+    st.then((s) => {
+      setStatus(s);
+      return data.then((live) => saveToday(s, live), () => undefined); // reported below
+    }).catch((e) => setError(String(e)));
     data.catch((e) =>
       st.then(
         (s) => {
@@ -223,7 +243,7 @@ export default function App() {
         () => undefined,
       ),
     );
-  }, [loadData]);
+  }, [loadData, setStatus]);
 
   function launchTour() {
     setTab("dashboard");
@@ -231,6 +251,7 @@ export default function App() {
   }
 
   async function logout() {
+    forgetSession();
     await api.logout();
     window.location.reload();
   }
@@ -256,6 +277,9 @@ export default function App() {
   if (status && status.auth_required && !status.authenticated) {
     return <LoginScreen status={status} notice={stravaNotice} />;
   }
+
+  const race = status?.race ?? saved?.race;
+  const showSaved = saved !== null && athlete === null;
 
   return (
     <div className="app">
@@ -292,13 +316,13 @@ export default function App() {
               Logout
             </button>
           )}
-          {status && (
+          {race && (
             <div className="countdown" id="tour-countdown">
               <span className="race-name">
-                {status.race.name} · {fmtRaceDate(status.race.date)}
+                {race.name} · {fmtRaceDate(race.date)}
               </span>
               <span className="days">
-                <span className="n">{daysUntil(status.race.date)}</span> <span className="lbl">days to go</span>
+                <span className="n">{daysUntil(race.date)}</span> <span className="lbl">days to go</span>
               </span>
             </div>
           )}
@@ -326,7 +350,7 @@ export default function App() {
             <button className="btn tiny" onClick={reload}>Try again</button>
           </div>
         )}
-        {!athlete && !error && ["dashboard", "plan", "trends", "settings"].includes(tab) && (
+        {!athlete && !error && !(showSaved && tab === "dashboard") && ["dashboard", "plan", "trends", "settings"].includes(tab) && (
           <div className="card" role="status">Loading your training data…</div>
         )}
         {stravaNotice && (
@@ -340,6 +364,9 @@ export default function App() {
 
         {tab === "dashboard" && (
           <div className="tab-panel">
+            {showSaved && (
+              <SavedTodayView saved={saved} failed={error !== null} onOpenPlan={() => setTab("plan")} />
+            )}
             {todayCall && <TodayCall readiness={todayCall} />}
             {plan?.plan && (
               <TodaySessionCard workouts={plan.workouts} onOpenPlan={() => setTab("plan")} />

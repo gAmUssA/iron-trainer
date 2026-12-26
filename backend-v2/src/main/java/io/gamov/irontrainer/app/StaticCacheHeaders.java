@@ -24,9 +24,12 @@ public class StaticCacheHeaders {
         filters.register(rc -> {
             rc.addHeadersEndHandler(v -> {
                 String path = rc.normalizedPath();
-                if (path.startsWith("/assets/")) {
+                if (path.startsWith("/assets/") && rc.response().getStatusCode() >= 400) {
+                    // During a deploy an old instance can miss a new file; do not remember that.
+                    rc.response().headers().set("Cache-Control", "no-store");
+                } else if (path.startsWith("/assets/")) {
                     rc.response().headers().set("Cache-Control", "public, max-age=31536000, immutable");
-                } else if (path.equals("/") || path.equals("/index.html")) {
+                } else if (path.equals("/") || path.equals("/index.html") || path.equals("/sw.js")) {
                     rc.response().headers().set("Cache-Control", "no-cache");
                 }
             });

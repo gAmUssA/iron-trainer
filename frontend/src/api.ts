@@ -1,5 +1,6 @@
 // Thin typed client for the Iron Trainer API. Uses same-origin /api (proxied
 // to the backend in dev by vite.config.ts).
+import { forgetSession, forgetToday } from "./savedToday";
 
 export interface AppStatus {
   version: string;
@@ -8,6 +9,7 @@ export interface AppStatus {
   anthropic_configured: boolean;
   auth_required: boolean;
   authenticated: boolean;
+  athlete_id?: number | null;
 }
 
 export interface Me {
@@ -458,6 +460,7 @@ export interface GenerateResult {
 /** Build an error that carries the backend's reason (FastAPI `{"detail": ...}`),
  * not just "400 Bad Request" — import/validation failures are actionable. */
 async function httpError(res: Response): Promise<Error> {
+  if (res.status === 401) forgetSession();
   let detail = "";
   try {
     const text = await res.text();
@@ -628,9 +631,12 @@ export const api = {
     const { job } = (await res.json()) as { job: JobInfo };
     return pollJob<ImportResult>(job.id);
   },
-  disconnect: () =>
-    send<{ deauthorized: boolean; deleted_activities: number; deleted_metrics: number; message: string }>(
-      "/api/strava/disconnect", "POST"),
+  disconnect: () => {
+    // Disconnecting deletes the synced data, so the copy in this browser goes too.
+    forgetToday();
+    return send<{ deauthorized: boolean; deleted_activities: number; deleted_metrics: number; message: string }>(
+      "/api/strava/disconnect", "POST");
+  },
   pmc: (days = DEFAULT_CHART_DAYS) =>
     getJSON<{ days: PmcDay[]; window_days: number; total_days: number }>(
       `/api/metrics/pmc?days=${days}`),

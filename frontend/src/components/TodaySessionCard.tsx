@@ -18,7 +18,7 @@ export function TodaySessionCard({
   workouts,
   onOpenPlan,
 }: {
-  workouts: PlannedWorkout[];
+  workouts: Pick<PlannedWorkout, "id" | "date" | "sport" | "title" | "description" | "duration_s" | "intensity" | "planned_tss">[];
   onOpenPlan: () => void;
 }) {
   const today = localToday();

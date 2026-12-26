@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, type AppStatus } from "../api";
 import { getAppleIdentityToken } from "../appleSignIn";
+import { markSignedIn } from "../savedToday";
 import { AppleButton } from "./AppleButton";
 
 export function LoginScreen({ status, notice }: { status: AppStatus; notice?: string | null }) {
@@ -12,7 +13,9 @@ export function LoginScreen({ status, notice }: { status: AppStatus; notice?: st
     setAppleError(null);
     try {
       const token = await getAppleIdentityToken();
+      const now = Date.now();
       await api.appleWeb(token);
+      markSignedIn(now);
       window.location.reload(); // session cookie set → re-enter authenticated
     } catch (e) {
       if (!(e instanceof Error && e.message === "cancelled")) {
