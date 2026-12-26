@@ -9,15 +9,15 @@ import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.QueryParam;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /** GET /api/activities — the athlete's activity feed, most-recent first, capped
- * at `limit`. Parity with the FastAPI analytics_router.activities: `count` is the
- * TOTAL (unfiltered) activity count; `duplicates` counts dupes within the
+ * at `limit` in SQL, so a long history is never loaded for a short page.
+ * Parity with the FastAPI analytics_router.activities: `count` is the TOTAL
+ * (unfiltered) activity count; `duplicates` counts dupes within the
  * returned page. raw_json is fetched with a projection for the page only (the
  * entity does not map it — see Activity). */
 @Path("/api/activities")
@@ -37,14 +37,7 @@ public class ActivitiesResource {
         int limit = Params.intParam(limitRaw);
         boolean includeDuplicates = Params.bool(includeDuplicatesRaw);
 
-        List<Activity> acts = includeDuplicates
-                ? Activity.list("athleteId = ?1 order by startDate", aid)
-                : Activity.list(
-                    "athleteId = ?1 and (isDuplicate = 0 or isDuplicate is null) order by startDate", aid);
-
-        // list(reversed(acts))[:limit] — Python slice, negative-limit aware.
-        Collections.reverse(acts);
-        List<Activity> page = acts.subList(0, Params.sliceStop(limit, acts.size()));
+        List<Activity> page = newestFirst(aid, includeDuplicates, limit);
 
         Map<Long, String> rawById = rawJsonFor(page);
         List<Map<String, Object>> out = new ArrayList<>(page.size());
@@ -63,6 +56,20 @@ public class ActivitiesResource {
         body.put("duplicates", dupCount);
         body.put("activities", out);
         return body;
+    }
+
+    /** The first `limit` activities, newest first. A negative limit leaves out that many of
+     * the oldest ones (Python's `seq[:limit]`). Equal start dates: the higher id comes first. */
+    private static List<Activity> newestFirst(int aid, boolean includeDuplicates, int limit) {
+        String filter = includeDuplicates
+                ? "athleteId = ?1"
+                : "athleteId = ?1 and (isDuplicate = 0 or isDuplicate is null)";
+        int stop = limit < 0 ? Params.sliceStop(limit, (int) Activity.count(filter, aid)) : limit;
+        if (stop == 0) {
+            return List.of();
+        }
+        return Activity.<Activity>find(filter + " order by startDate desc, id desc", aid)
+                .range(0, stop - 1).list();
     }
 
     /** raw_json for just the page's ids, in one query — avoids mapping the blob
