@@ -14,8 +14,9 @@ and the server answers a missing asset with a real 404 (`SpaFallback`). A tab th
 before a deploy therefore asks for a chunk that no longer exists.
 
 Options considered: keep one file; split by tab; split by tab and also fetch the chunks while
-the browser is idle. Idle fetching was left out because it spends the visitor's data on tabs
-they may never open.
+the browser is idle. Splitting by tab alone made the first chart click about 1.4 s slower on
+Slow 4G. Idle fetching removes nearly all of that, but visitors who never open a chart tab
+still download the chart code.
 
 ## Decision
 
@@ -23,16 +24,20 @@ they may never open.
   Today's cards live in recharts-free modules and its sparkline is a plain SVG.
 - The Fitness, Recovery and WHOOP tabs, and the small chart used by Tests and the admin
   console, load through `lazyChunk` inside a `LazyBoundary`.
+- Once Today's data and the web fonts have arrived, `prefetchWhenIdle` imports the three tab
+  chunks one at a time while the browser is idle. It does nothing when the browser reports data saving. A failed
+  prefetch is dropped: the click imports again and is handled as below.
 - When a chunk fails to load, `LazyBoundary` checks that the server answers, then reloads the
   page once, unless the visitor has already left that view. A session flag, cleared when a
-  chunk next loads, stops a second automatic reload.
+  lazy view is next shown, stops a second automatic reload. A prefetch does not clear it.
   If the server does not answer, or the reload did not help, it shows a message with a reload
   button and leaves the rest of the app usable.
 
 ## Consequences
 
-- First-time visitors download and run less code before Today appears. The first click on a
-  chart tab pays for the chart code instead, once per deploy per browser.
+- First-time visitors download and run less code before Today appears. A click on a
+  chart tab before the prefetch finishes, or with data saving on, waits for the chart code.
+- A visit downloads about as much in total as it did with one file.
 - A new view that draws charts must sit behind `lazyChunk` and `LazyBoundary`, or it puts
   recharts back into the first download.
 - Missing assets must keep returning an error status. If they ever returned the HTML shell,

@@ -28,11 +28,12 @@ import { AppleLinkCard } from "./components/AppleLinkCard";
 import { TestsView } from "./components/TestsView";
 import { TodayCall } from "./components/TodayCall";
 import { TodaySessionCard } from "./components/TodaySessionCard";
+import { prefetchWhenIdle } from "./prefetch";
 import { useTheme } from "./theme";
 import { useUnits } from "./units";
 import { startTour } from "./tour";
 
-// The chart tabs load on first open, so Today does not download recharts.
+// Chart tabs load on demand, so Today does not wait for recharts.
 const FitnessTab = lazyChunk(() => import("./components/FitnessTab").then((m) => m.FitnessTab));
 const RecoveryTrendsView = lazyChunk(() =>
   import("./components/RecoveryTrendsView").then((m) => m.RecoveryTrendsView));
@@ -195,6 +196,13 @@ export default function App() {
       ),
     );
   }, [loadData]);
+
+  const dataArrived = athlete != null;
+  useEffect(() => {
+    if (dataArrived) {
+      prefetchWhenIdle([FitnessTab.prefetch, RecoveryTrendsView.prefetch, WhoopView.prefetch]);
+    }
+  }, [dataArrived]);
 
   function launchTour() {
     setTab("dashboard");

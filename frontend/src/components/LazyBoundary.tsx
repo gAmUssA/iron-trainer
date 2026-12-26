@@ -1,28 +1,42 @@
-import { Component, lazy, Suspense, type ComponentType, type ReactNode } from "react";
+import { Component, lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from "react";
 
 const RELOADED_KEY = "iron-trainer.chunk-reloaded";
 const PROBE_TIMEOUT_MS = 10_000;
 
 class ChunkLoadError extends Error {}
 
-/** React.lazy for a named export. An import failure is tagged so LazyBoundary
- * can tell a missing chunk from a render bug. */
-export function lazyChunk<P>(load: () => Promise<ComponentType<P>>) {
-  return lazy(() =>
+/** React.lazy for a named export, plus `prefetch`. An import failure is tagged so
+ * LazyBoundary can tell a missing chunk from a render bug. */
+export function lazyChunk<P extends object>(load: () => Promise<ComponentType<P>>) {
+  let loaded: ComponentType<P> | null = null;
+  const prefetch = async () => {
+    loaded = await load();
+  };
+  const OnDemand = lazy(() =>
     load().then(
-      (component) => {
-        try {
-          sessionStorage.removeItem(RELOADED_KEY);
-        } catch {
-          /* storage blocked: there is no reload flag to clear */
-        }
-        return { default: component };
-      },
+      (component) => ({ default: component as ComponentType<object> }),
       (e) => {
         throw new ChunkLoadError(String(e));
       },
     ),
   );
+  function Chunk(props: P) {
+    // lazy() suspends even for loaded code, which holds the placeholder for 300 ms.
+    // Chosen once per mount so the view never remounts.
+    const [Ready] = useState(() => loaded);
+    // Not cleared by a prefetch, which could re-arm the reload for a missing chunk.
+    useEffect(clearReloaded, []);
+    return Ready ? <Ready {...props} /> : <OnDemand {...props} />;
+  }
+  return Object.assign(Chunk, { prefetch });
+}
+
+function clearReloaded() {
+  try {
+    sessionStorage.removeItem(RELOADED_KEY);
+  } catch {
+    /* storage blocked: there is no reload flag to clear */
+  }
 }
 
 /** Reloads to pick up a new deploy, at most once until a chunk loads again.
