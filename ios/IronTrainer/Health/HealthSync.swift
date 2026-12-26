@@ -149,7 +149,9 @@ final class NativeHealthSync: ObservableObject {
     nonisolated static let syncWindowDays = 7
 
     /// Cleared on pairing changes, so a new server or account gets a full backfill.
-    static let lastFullSyncKey = "healthkit.lastFullSync"
+    /// Renaming the key makes every install send its full history once more: version 2
+    /// repairs nights that earlier builds overwrote with partial ones.
+    nonisolated static let lastFullSyncKey = "healthkit.lastFullSync.v2"
 
     /// Days to read so a gap since the last fully stored sync is backfilled. Without
     /// one (new install, new pairing) it reads the longest supported history.
