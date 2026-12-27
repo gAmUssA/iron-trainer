@@ -4,20 +4,25 @@ import io.quarkus.hibernate.orm.panache.PanacheEntityBase;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
+import java.io.Serializable;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 
-/** Shared activities table (read side). Strava activity id is explicit (not
- * generated). Read-mostly subset of columns for the verticals that need history
+/** Shared activities table (read side). Composite PK (athlete_id, id): the Strava
+ * activity id is unique only within an athlete. Read-mostly subset of columns for the verticals that need history
  * (fitness-test prefill; later, race_readiness). */
 @Entity
 @Table(name = "activities")
+@IdClass(Activity.PK.class)
 public class Activity extends PanacheEntityBase {
 
     @Id  // Strava id, not auto-assigned
     public Long id;
 
+    @Id
     @Column(name = "athlete_id")
     public Integer athleteId;
 
@@ -116,5 +121,30 @@ public class Activity extends PanacheEntityBase {
         m.put("primary_id", primaryId);
         m.put("created_at", createdAt);
         return m;
+    }
+
+    /** Composite key. */
+    public static class PK implements Serializable {
+        public Long id;
+        public Integer athleteId;
+
+        public PK() {}
+
+        public PK(int athleteId, long id) {
+            this.athleteId = athleteId;
+            this.id = id;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof PK pk)) return false;
+            return Objects.equals(athleteId, pk.athleteId) && Objects.equals(id, pk.id);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(athleteId, id);
+        }
     }
 }
