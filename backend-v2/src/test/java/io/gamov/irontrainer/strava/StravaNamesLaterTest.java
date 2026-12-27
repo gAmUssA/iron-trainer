@@ -166,6 +166,18 @@ class StravaNamesLaterTest {
         sync.runSyncNamesLater(aid, true);
         int ride = matchedWorkout(aid, RIDE_POWER);
         int swim = matchedWorkout(aid, SWIM);
+        // The same Strava id under another athlete must not decide this one's match.
+        int other = newAthlete();
+        athletes.add(other);
+        QuarkusTransaction.requiringNew().run(() -> {
+            Activity a = new Activity();
+            a.id = id(aid, RIDE_POWER);
+            a.athleteId = other;
+            a.sport = "Bike";
+            a.startDate = "2026-06-01T08:00:00Z";
+            a.primaryId = id(aid, SWIM);
+            a.persist();
+        });
 
         strava.gate.countDown();
         awaitIdle(aid);
@@ -456,7 +468,7 @@ class StravaNamesLaterTest {
     }
 
     private static Activity activity(int aid, int offset) {
-        return QuarkusTransaction.requiringNew().call(() -> Activity.findById(id(aid, offset)));
+        return QuarkusTransaction.requiringNew().call(() -> Activity.findById(new Activity.PK(aid, id(aid, offset))));
     }
 
     private static Athlete athlete(int aid) {

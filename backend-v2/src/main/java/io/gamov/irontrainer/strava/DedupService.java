@@ -140,7 +140,8 @@ public class DedupService {
         }
         if (dropped.isEmpty()) return;
         Activity.flush();
-        PlannedWorkout.update("matchedActivityId = (select a.primaryId from Activity a where a.id = matchedActivityId)"
+        PlannedWorkout.update("matchedActivityId = (select a.primaryId from Activity a"
+                + " where a.athleteId = ?1 and a.id = matchedActivityId)"
                 + " where athleteId = ?1 and matchedActivityId in ?2", aid, dropped);
     }
 
@@ -214,7 +215,7 @@ public class DedupService {
     public void persistDeviceNames(int aid, Map<Long, String> devices) {
         if (devices.isEmpty()) return;
         lockWrites(aid);
-        for (Activity a : Activity.<Activity>list("id in ?1", devices.keySet())) {
+        for (Activity a : Activity.<Activity>list("athleteId = ?1 and id in ?2", aid, devices.keySet())) {
             a.deviceName = devices.get(a.id);   // may be null — Strava reported none
         }
     }

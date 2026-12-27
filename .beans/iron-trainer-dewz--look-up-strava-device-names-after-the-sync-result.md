@@ -25,4 +25,4 @@ A Strava sync looks up device names for double recordings, up to 200 calls one a
 - The check-in and a sync without `async=1` still wait for the names.
 - Sync, import and dedup take one advisory lock per athlete for each write transaction.
 - First sync with 100 double recordings, 200 ms per Strava call: 47.1 s to 6.6 s. Sync with nothing new and 200 nameless recordings, 80 ms per call: 16.8 s to 0.5 s. The stored state after the follow-up is identical.
-- ADR 0080. The full backend suite passes (478 tests).
+- ADR 0081. The full backend suite passes (511 tests).

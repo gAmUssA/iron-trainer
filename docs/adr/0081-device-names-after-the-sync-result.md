@@ -1,4 +1,4 @@
-# 0080: A background Strava sync reports before it knows the device names
+# 0081: A background Strava sync reports before it knows the device names
 
 - Status: Accepted
 - Date: 2026-12-26
