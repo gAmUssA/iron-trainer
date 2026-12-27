@@ -39,7 +39,7 @@ public class ActivitiesResource {
 
         List<Activity> page = newestFirst(aid, includeDuplicates, limit);
 
-        Map<Long, String> rawById = rawJsonFor(page);
+        Map<Long, String> rawById = rawJsonFor(aid, page);
         List<Map<String, Object>> out = new ArrayList<>(page.size());
         int dupCount = 0;
         for (Activity a : page) {
@@ -74,7 +74,7 @@ public class ActivitiesResource {
 
     /** raw_json for just the page's ids, in one query — avoids mapping the blob
      * on the shared entity (which would eager-load it on every bulk read). */
-    private Map<Long, String> rawJsonFor(List<Activity> page) {
+    private Map<Long, String> rawJsonFor(int aid, List<Activity> page) {
         if (page.isEmpty()) {
             return Map.of();
         }
@@ -84,7 +84,8 @@ public class ActivitiesResource {
         }
         @SuppressWarnings("unchecked")
         List<Object[]> rows = em.createNativeQuery(
-                "SELECT id, raw_json FROM activities WHERE id IN (:ids)")
+                "SELECT id, raw_json FROM activities WHERE athlete_id = :aid AND id IN (:ids)")
+                .setParameter("aid", aid)
                 .setParameter("ids", ids)
                 .getResultList();
         Map<Long, String> map = new HashMap<>();

@@ -6,7 +6,6 @@ import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 
 import io.gamov.irontrainer.activity.Activity;
 import io.gamov.irontrainer.athlete.Athlete;
@@ -67,8 +66,8 @@ class StravaImportEndpointTest {
     }
 
     @Test
-    void importUpdatesOnlyTheAthletesOwnActivities() throws Exception {
-        QuarkusTransaction.requiringNew().run(() -> {
+    void importStoresAnActivityIdThatAnotherAthleteAlsoHas() throws Exception {
+        int otherId = QuarkusTransaction.requiringNew().call(() -> {
             Athlete other = new Athlete();
             other.persist();
             Activity stored = new Activity();
@@ -79,8 +78,9 @@ class StravaImportEndpointTest {
             stored.startDate = "2026-04-01T08:00:00";
             stored.createdAt = "2026-04-01T10:00:00+00:00";
             stored.persist();
+            return other.id;
         });
-        String before = rowText(7001L);
+        String before = rowText(otherId, 7001L);
 
         given().multiPart("file", "export.zip", exportZip(), "application/zip")
                 .when().post("/api/strava/import")
@@ -90,16 +90,19 @@ class StravaImportEndpointTest {
                 .body("with_streams", is(1))
                 .body("$", not(hasKey("skipped")));
 
-        assertEquals(before, rowText(7001L));
-        Activity mine = QuarkusTransaction.requiringNew().call(() -> Activity.findById(7002L));
-        assertEquals(AID, mine.athleteId);
-        assertEquals("Run", mine.name);
+        assertEquals(before, rowText(otherId, 7001L));
+        QuarkusTransaction.requiringNew().run(() -> {
+            Activity ride = Activity.findById(new Activity.PK(AID, 7001L));
+            assertEquals("Ride", ride.name);
+            Activity run = Activity.findById(new Activity.PK(AID, 7002L));
+            assertEquals("Run", run.name);
+        });
     }
 
-    private static String rowText(long id) {
+    private static String rowText(int athleteId, long id) {
         return QuarkusTransaction.requiringNew().call(() -> (String) Activity.getEntityManager()
-                .createNativeQuery("SELECT CAST(a AS text) FROM activities a WHERE a.id = ?1")
-                .setParameter(1, id).getSingleResult());
+                .createNativeQuery("SELECT CAST(a AS text) FROM activities a WHERE a.athlete_id = ?1 AND a.id = ?2")
+                .setParameter(1, athleteId).setParameter(2, id).getSingleResult());
     }
 
     @Test
@@ -114,7 +117,7 @@ class StravaImportEndpointTest {
                 .body("with_streams", is(1))
                 .body("pruned_old", is(1));
 
-        assertNull(QuarkusTransaction.requiringNew().call(() -> Activity.findById(7003L)));
+        assertEquals(0L, QuarkusTransaction.requiringNew().call(() -> Activity.count("id", 7003L)));
     }
 
     @Test

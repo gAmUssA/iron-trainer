@@ -20,7 +20,7 @@ Part of epic iron-trainer-f36g (10x Win Hunt). StravaArchive opens and parses th
 ## Summary of Changes
 
 - One cutoff date per import, used by both the parser and the prune. Files of activities dated before it are not opened. Rows and all other counts are unchanged.
-- `with_streams` counts files that were read and had power. The web import message now also shows how many old activities were pruned. ADR 0080.
+- `with_streams` counts files that were read and had power. The web import message now also shows how many old activities were pruned. ADR 0083.
 - GPX: numbers are read only from power and heart-rate tags (separate commit).
 - Writing old rows and deleting them again costs about 0.1 s of a 12 s import, so it stays.
 - Measured, not done: a hand-written FIT reader, parallel parsing, skipping files of stored activities.

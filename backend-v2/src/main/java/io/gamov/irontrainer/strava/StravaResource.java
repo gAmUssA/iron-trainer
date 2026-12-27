@@ -444,7 +444,7 @@ public class StravaResource {
                 ? dedupService.resolveMissingDeviceNames(need, auth, limit == 0 ? null : limit)
                 : new DedupService.DeviceFetch(Map.of(), 0);
         // Phase 2.5 (tx): cache fetched names before the finalize can fail.
-        dedupService.persistDeviceNames(df.devices());
+        dedupService.persistDeviceNames(aid, df.devices());
         // Phase 3 (tx): mark duplicates (device-aware) → rebuild the PMC.
         return QuarkusTransaction.requiringNew().call(() -> finalizeDedup(aid, df.fetched()));
     }
