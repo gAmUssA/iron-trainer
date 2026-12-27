@@ -1,6 +1,7 @@
 package io.gamov.irontrainer.strava;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -16,6 +17,7 @@ import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -57,7 +59,7 @@ class StravaArchiveTest {
             put(z, "activities/1004.fit.gz", gzip(fitWithSession()));
         }
 
-        List<Map<String, Object>> acts = StravaArchive.parse(zip);
+        List<Map<String, Object>> acts = StravaArchive.parse(zip, null);
         assertEquals(4, acts.size());
         Map<Long, Map<String, Object>> byId = new java.util.HashMap<>();
         for (Map<String, Object> a : acts) {
@@ -102,13 +104,93 @@ class StravaArchiveTest {
     }
 
     @Test
+    void filesOfActivitiesBeforeTheCutoffAreNotRead() throws Exception {
+        String csv = String.join("\n",
+                "Activity ID,Activity Date,Activity Name,Activity Type,Moving Time,Average Watts,Filename",
+                "1,\"Jun 14, 2021, 11:59:59 PM\",Old,Ride,3600,111,activities/1.gpx",
+                "2,\"Jun 15, 2021, 12:00:00 AM\",First kept,Ride,3600,111,activities/2.gpx",
+                "3,2019-05-01T07:00:00Z,Raw text,Ride,3600,111,activities/3.gpx",
+                "4,,No date,Ride,3600,111,activities/4.gpx") + "\n";
+        Path zip = tmp.resolve("cutoff.zip");
+        try (ZipOutputStream z = new ZipOutputStream(Files.newOutputStream(zip))) {
+            put(z, "activities.csv", csv.getBytes(StandardCharsets.UTF_8));
+            for (int id = 1; id <= 4; id++) {
+                put(z, "activities/" + id + ".gpx", gpx(200, 150, 60).getBytes(StandardCharsets.UTF_8));
+            }
+        }
+
+        List<Map<String, Object>> acts = StravaArchive.parse(zip, LocalDate.of(2021, 6, 15));
+
+        assertEquals(4, acts.size());
+        Map<String, Object> old = acts.get(0);
+        assertEquals("2021-06-14T23:59:59", old.get("start_date_local"));
+        assertEquals(111.0, old.get("average_watts"));
+        assertNull(old.get("device_watts"));
+        assertFalse(old.containsKey("_filename"));
+        for (Map<String, Object> read : acts.subList(1, 4)) {
+            assertEquals(200L, read.get("average_watts"), (String) read.get("name"));
+            assertEquals(Boolean.TRUE, read.get("device_watts"), (String) read.get("name"));
+        }
+        assertEquals(200L, StravaArchive.parse(zip, null).get(0).get("average_watts"));
+    }
+
+    @Test
+    void onlyAParsedDateCountsAsBeforeTheCutoff() {
+        LocalDate cutoff = LocalDate.of(2021, 6, 15);
+        assertTrue(StravaArchive.isBefore("2021-06-14T23:59:59", cutoff));
+        assertTrue(StravaArchive.isBefore("0999-01-01T00:00:00", cutoff));
+        assertFalse(StravaArchive.isBefore("2021-06-15T00:00:00", cutoff));
+        assertFalse(StravaArchive.isBefore("2021-06-14T23:59:59", null));
+        for (String text : new String[] {null, "", "not a date", "2019-05-01", "2019-05-01 07:00:00",
+                "2019-05-01T07:00:00Z", "2019-05-01T07:00:00+09:00", "1 mai 2019 07:00:00",
+                "2019-13-01T07:00:00", "+12019-05-01T07:00:00"}) {
+            assertFalse(StravaArchive.isBefore(text, cutoff), text);
+        }
+    }
+
+    /** Average and maximum heart rate show which readings of each GPX were used. */
+    @Test
+    void gpxReadingsComeOnlyFromNumbersInPowerAndHeartRateTags() throws Exception {
+        String[] tracks = {
+                "<hr>100</hr><hr>140</hr>",
+                "<HR> 100\n</HR><heartRate>140</heartRate>",
+                "<hr>1e2</hr><hr><![CDATA[140]]></hr>",
+                "<hr>1<!-- split -->00</hr><hr>&#49;40</hr>",
+                "<hr>100</hr><hr></hr><hr/><hr>1,400</hr><hr>n/a</hr><hr>140</hr>",
+                "<ele>900</ele><time>2026-05-01T07:00:00Z</time><cad>88</cad><hr>100</hr><hr>140</hr>",
+                "<ext><hr>100</hr>900</ext><hr>140</hr>",
+                "<hr>900<max>1</max></hr><hr>100</hr><hr>140</hr>",
+                "<x:ext xmlns:x=\"urn:x\"><x:hr>100</x:hr></x:ext><hr>140</hr>",
+        };
+        StringBuilder csv = new StringBuilder("Activity ID,Activity Date,Filename\n");
+        Path zip = tmp.resolve("gpx.zip");
+        try (ZipOutputStream z = new ZipOutputStream(Files.newOutputStream(zip))) {
+            for (int i = 0; i < tracks.length; i++) {
+                csv.append(i + 1).append(",\"May 1, 2021, 6:00:00 AM\",").append(i).append(".gpx\n");
+                put(z, "activities/" + i + ".gpx",
+                        ("<gpx>" + tracks[i] + "</gpx>").getBytes(StandardCharsets.UTF_8));
+            }
+            put(z, "activities.csv", csv.toString().getBytes(StandardCharsets.UTF_8));
+        }
+
+        List<Map<String, Object>> acts = StravaArchive.parse(zip, null);
+
+        assertEquals(tracks.length, acts.size());
+        for (int i = 0; i < tracks.length; i++) {
+            assertEquals(120L, acts.get(i).get("average_heartrate"), tracks[i]);
+            assertEquals(140L, acts.get(i).get("max_heartrate"), tracks[i]);
+            assertNull(acts.get(i).get("average_watts"), tracks[i]);
+        }
+    }
+
+    @Test
     void missingActivitiesCsvIsRejected() throws Exception {
         Path zip = tmp.resolve("bad.zip");
         try (ZipOutputStream z = new ZipOutputStream(Files.newOutputStream(zip))) {
             put(z, "readme.txt", "not a strava export".getBytes(StandardCharsets.UTF_8));
         }
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
-                () -> StravaArchive.parse(zip));
+                () -> StravaArchive.parse(zip, null));
         assertTrue(e.getMessage().contains("activities.csv"), e.getMessage());
     }
 

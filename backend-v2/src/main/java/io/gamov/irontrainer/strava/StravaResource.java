@@ -257,7 +257,7 @@ public class StravaResource {
             }
             Map<String, Object> job = jobs.submit(aid, "import", () -> {
                 try {
-                    return sync.runImport(aid, StravaArchive.parse(tmp));
+                    return sync.importArchive(aid, tmp);
                 } finally {
                     deleteQuietly(tmp);
                 }
@@ -272,7 +272,7 @@ public class StravaResource {
             return env(job);
         }
         try {
-            return sync.runImport(aid, StravaArchive.parse(file.uploadedFile()));
+            return sync.importArchive(aid, file.uploadedFile());
         } catch (IllegalArgumentException e) {   // ValueError parity → 400
             throw new BadRequestException(e.getMessage());
         }

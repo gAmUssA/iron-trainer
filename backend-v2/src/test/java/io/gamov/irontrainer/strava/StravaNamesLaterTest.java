@@ -316,7 +316,7 @@ class StravaNamesLaterTest {
 
         jobs.submit(aid, "probe", () -> switch (writer) {
             case "sync" -> sync.runSyncNamesLater(aid, true);
-            case "import" -> sync.runImport(aid, strava.activities.get(token(aid)));
+            case "import" -> sync.runImport(aid, strava.activities.get(token(aid)), null);
             case "dedup" -> dedup.rerun(aid, null, false, 0);
             default -> {
                 dedup.persistDeviceNames(aid, Map.of(id(aid, 1), "Edge 840"));

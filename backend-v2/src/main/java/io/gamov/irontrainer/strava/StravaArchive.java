@@ -10,6 +10,7 @@ import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
@@ -56,8 +57,11 @@ public final class StravaArchive {
     }
 
     /** Parse a Strava bulk-export ZIP into Strava-API-shaped activity dicts.
+     * @param cutoff the first day the caller keeps, or null to keep all. An activity
+     *     dated earlier stays in the result with its CSV values, but its file is not
+     *     opened, so the caller must drop it.
      * @throws IllegalArgumentException (→ 400) when the ZIP isn't a Strava export. */
-    public static List<Map<String, Object>> parse(Path zipPath) {
+    public static List<Map<String, Object>> parse(Path zipPath, LocalDate cutoff) {
         List<Map<String, Object>> activities = new ArrayList<>();
         try (ZipFile zf = new ZipFile(zipPath.toFile())) {
             Set<String> names = new java.util.HashSet<>();
@@ -74,7 +78,7 @@ public final class StravaArchive {
                 text = text.substring(1);   // strip UTF-8 BOM (Python utf-8-sig)
             }
             List<Map<String, String>> rows = csvDictRows(text);
-            int parsed = 0, enriched = 0, failed = 0;
+            int parsed = 0, enriched = 0, failed = 0, skipped = 0;
             for (Map<String, String> row : rows) {
                 Map<String, Object> act = rowToActivity(row);
                 if (act == null) {
@@ -82,7 +86,10 @@ public final class StravaArchive {
                 }
                 parsed++;
                 String fname = (String) act.remove("_filename");
-                if (fname != null && !fname.isEmpty()) {
+                boolean hasFile = fname != null && !fname.isEmpty();
+                if (hasFile && isBefore((String) act.get("start_date_local"), cutoff)) {
+                    skipped++;
+                } else if (hasFile) {
                     try {
                         Map<String, Object> extra = parseActivityFile(zf, names, fname);
                         if (extra != null && !extra.isEmpty()) {
@@ -96,14 +103,28 @@ public final class StravaArchive {
                 }
                 activities.add(act);
             }
-            LOG.infof("Parsed export: %d activities (%d enriched from files, %d file errors).",
-                    parsed, enriched, failed);
+            LOG.infof("Parsed export: %d activities (%d enriched from files, %d file errors, "
+                    + "%d files older than the history limit not read).",
+                    parsed, enriched, failed, skipped);
         } catch (IllegalArgumentException e) {
             throw e;
         } catch (Exception e) {
             throw new IllegalArgumentException("Could not read the export ZIP: " + e.getMessage(), e);
         }
         return activities;
+    }
+
+    /** True only for a date in the ISO form parseDate writes. Any other text is kept as
+     * it came and compared by the database, whose collation can order it differently. */
+    static boolean isBefore(String startDate, LocalDate cutoff) {
+        if (startDate == null || cutoff == null) {
+            return false;
+        }
+        try {
+            return LocalDateTime.parse(startDate, ISO).toLocalDate().isBefore(cutoff);
+        } catch (DateTimeParseException e) {
+            return false;
+        }
     }
 
     // ── activities.csv ────────────────────────────────────────────────────────
@@ -398,13 +419,15 @@ public final class StravaArchive {
                     text.append(r.getText());
                 } else if (ev == XMLStreamConstants.END_ELEMENT) {
                     String name = r.getLocalName().toLowerCase(Locale.ROOT);
-                    Double val = plainDouble(text.toString());
+                    // Most tags hold no number; parsing their text throws, which is slow.
+                    List<Double> series = switch (name) {
+                        case "power", "watts" -> power;
+                        case "hr", "heartrate" -> hr;
+                        default -> null;
+                    };
+                    Double val = series == null ? null : plainDouble(text.toString());
                     if (val != null) {
-                        if (name.equals("power") || name.equals("watts")) {
-                            power.add(val);
-                        } else if (name.equals("hr") || name.equals("heartrate")) {
-                            hr.add(val);
-                        }
+                        series.add(val);
                     }
                     text.setLength(0);
                 }
