@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import io.gamov.irontrainer.activity.Activity;
 import io.gamov.irontrainer.athlete.Athlete;
@@ -102,6 +103,21 @@ class StravaImportEndpointTest {
     }
 
     @Test
+    void anActivityOlderThanTheHistoryLimitIsPrunedAndNotCountedAsAStream() throws Exception {
+        given().multiPart("file", "export.zip", exportZip(
+                        "7003,\"Apr 30, 2010, 1:30:45 PM\",Old,Ride,3700,30000,activities/7001.gpx,"
+                                + "3600,175,150,,8.3,120"), "application/zip")
+                .when().post("/api/strava/import")
+                .then().statusCode(200)
+                .body("parsed", is(3))
+                .body("upserted", is(3))
+                .body("with_streams", is(1))
+                .body("pruned_old", is(1));
+
+        assertNull(QuarkusTransaction.requiringNew().call(() -> Activity.findById(7003L)));
+    }
+
+    @Test
     void rejectsNonExportZip() throws Exception {
         given().multiPart("file", "bad.zip", zipOf("readme.txt", "not a strava export"),
                         "application/zip")
@@ -111,7 +127,7 @@ class StravaImportEndpointTest {
 
     // ── fixtures ────────────────────────────────────────────────────────────
 
-    private static byte[] exportZip() throws Exception {
+    private static byte[] exportZip(String... moreRows) throws Exception {
         String csv = String.join("\n",
                 "Activity ID,Activity Date,Activity Name,Activity Type,Elapsed Time,Distance,"
                         + "Filename,Moving Time,Max Heart Rate,Average Heart Rate,Average Watts,"
@@ -119,7 +135,8 @@ class StravaImportEndpointTest {
                 // Recent dates so they survive the 5-year retention prune.
                 "7001,\"Apr 30, 2026, 1:30:45 PM\",Ride,Ride,3700,30000,activities/7001.gpx,"
                         + "3600,175,150,,8.3,120",
-                "7002,\"May 1, 2026, 6:00:00 AM\",Run,Run,1800,5000,,1800,160,140,,2.7,20") + "\n";
+                "7002,\"May 1, 2026, 6:00:00 AM\",Run,Run,1800,5000,,1800,160,140,,2.7,20") + "\n"
+                + String.join("\n", moreRows) + "\n";
         StringBuilder gpx = new StringBuilder("<gpx><trk><trkseg>");
         for (int i = 0; i < 60; i++) {
             gpx.append("<trkpt><power>200</power><hr>150</hr></trkpt>");

@@ -8,6 +8,7 @@ import io.gamov.irontrainer.util.Iso;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -57,7 +58,7 @@ public class StravaSync {
         // device name. Counts stashed for the final response.
         Upserted up = QuarkusTransaction.requiringNew().call(() -> {
             int upserted = upsert(aid, raw);
-            int pruned = pruneOld(aid);
+            int pruned = pruneOld(aid, historyCutoffDate(LocalDate.now()));
             List<Long> need = Dedup.clusteredNeedingDevice(
                     Activity.list("athleteId = ?1 order by startDate", aid));
             return new Upserted(upserted, pruned, need);
@@ -72,11 +73,24 @@ public class StravaSync {
         return QuarkusTransaction.requiringNew().call(() -> finalizeSync(aid, raw.size(), up, df.fetched()));
     }
 
+    /** Parse and import a Strava GDPR export. One cutoff serves both steps, so an
+     * activity whose file was skipped is always one that the prune deletes.
+     * @throws IllegalArgumentException when the ZIP isn't a Strava export. */
+    public Map<String, Object> importArchive(int aid, Path zip) {
+        return importArchive(aid, zip, historyCutoffDate(LocalDate.now()));
+    }
+
+    /** Package-private so tests can fix the cutoff; null keeps all history. */
+    Map<String, Object> importArchive(int aid, Path zip, LocalDate cutoff) {
+        return runImport(aid, StravaArchive.parse(zip, cutoff), cutoff);
+    }
+
     /** Import pre-parsed activities from a Strava GDPR export (no API needed).
      * Mirrors run_sync's post-steps: upsert → prune → de-dup (LOCAL, no device
      * lookups, since there's no token) → seed thresholds → rebuild the PMC. Port
-     * of services.import_archive's tail. */
-    public Map<String, Object> runImport(int aid, List<Map<String, Object>> activities) {
+     * of services.import_archive's tail. `with_streams` counts the activities whose
+     * file was read and had power; files older than the cutoff are not read. */
+    private Map<String, Object> runImport(int aid, List<Map<String, Object>> activities, LocalDate cutoff) {
         int withStreams = 0;
         for (Map<String, Object> a : activities) {
             if (Boolean.TRUE.equals(a.get("device_watts"))) {
@@ -86,7 +100,7 @@ public class StravaSync {
         final int streams = withStreams;
         return QuarkusTransaction.requiringNew().call(() -> {
             int upserted = upsert(aid, activities);
-            int pruned = pruneOld(aid);
+            int pruned = pruneOld(aid, cutoff);
             List<Activity> acts = Activity.list("athleteId = ?1 order by startDate", aid);
             Dedup.Result d = Dedup.markDuplicates(acts);   // local (no device fetch)
             Map<String, Object> seeded = Analysis.seedProfileIfEmpty(aid, LocalDate.now());
@@ -239,24 +253,24 @@ public class StravaSync {
     }
 
     /** delete_activities_before(cutoff): drop history older than the retention
-     * window (no-op when history_years is 0 = keep all). */
-    private int pruneOld(int aid) {
-        if (historyYears <= 0) return 0;
-        String cutoff = historyCutoffDate().toString();
-        return (int) Activity.delete("athleteId = ?1 and startDate < ?2", aid, cutoff);
+     * window. A null cutoff keeps all. */
+    private int pruneOld(int aid, LocalDate cutoff) {
+        if (cutoff == null) return 0;
+        return (int) Activity.delete("athleteId = ?1 and startDate < ?2", aid, cutoff.toString());
     }
 
-    /** history_cutoff_date: today − round(365.25 × history_years) days, host-local
-     * to match Python's date.today() (not UTC — mirrors the metrics-rebuild "today"). */
-    private LocalDate historyCutoffDate() {
-        return LocalDate.now().minusDays(Math.round(365.25 * historyYears));
+    /** history_cutoff_date: today − round(365.25 × history_years) days, or null when
+     * history_years is 0 (keep all). Callers pass the host-local today to match
+     * Python's date.today() (not UTC — mirrors the metrics-rebuild "today"). */
+    LocalDate historyCutoffDate(LocalDate today) {
+        return historyYears <= 0 ? null : today.minusDays(Math.round(365.25 * historyYears));
     }
 
     /** history_cutoff_epoch: the cutoff date at UTC midnight, in unix seconds
      * (full-backfill lower bound; Python combines the local date with tz=utc). */
     private Long historyCutoffEpoch() {
-        if (historyYears <= 0) return null;
-        return historyCutoffDate().atStartOfDay().toEpochSecond(ZoneOffset.UTC);
+        LocalDate cutoff = historyCutoffDate(LocalDate.now());
+        return cutoff == null ? null : cutoff.atStartOfDay().toEpochSecond(ZoneOffset.UTC);
     }
 
     /** Epoch of the athlete's most recent stored activity, or null (incremental
