@@ -2,6 +2,7 @@ package io.gamov.irontrainer.strava;
 
 import io.gamov.irontrainer.activity.Activity;
 import io.gamov.irontrainer.athlete.Analysis;
+import io.gamov.irontrainer.jobs.JobRunner;
 import io.gamov.irontrainer.metrics.Metrics.Thresholds;
 import io.gamov.irontrainer.metrics.MetricsWrite;
 import io.gamov.irontrainer.util.Iso;
@@ -30,9 +31,6 @@ public class StravaSync {
 
     private static final Logger LOG = Logger.getLogger(StravaSync.class);
     private static final int PER_PAGE = 200;
-    // Cap device-detail lookups per run so a big backfill stays responsive and
-    // survives rate limits (services.run_sync passes max_fetches=200).
-    private static final int DEVICE_FETCH_CAP = 200;
     // One bind parameter per id: far below PostgreSQL's limit of 65,535 per statement.
     private static final int LOOKUP_BATCH = 500;
 
@@ -42,13 +40,27 @@ public class StravaSync {
     @Inject
     DedupService dedupService;
 
+    @Inject
+    JobRunner jobs;
+
     @RestClient
     StravaApi strava;
 
     @ConfigProperty(name = "irontrainer.history-years", defaultValue = "5")
     int historyYears;
 
+    /** Looks the missing device names up before it returns, so the result is final. */
     public Map<String, Object> runSync(int aid, boolean full) {
+        return run(aid, full, false);
+    }
+
+    /** Returns with the device names already stored. When double recordings lack one,
+     * a `dedup` job looks the names up afterwards and corrects what they change. */
+    public Map<String, Object> runSyncNamesLater(int aid, boolean full) {
+        return run(aid, full, true);
+    }
+
+    private Map<String, Object> run(int aid, boolean full, boolean namesLater) {
         String token = tokens.validAccessToken(aid);         // tx: refresh if expired
         Long after = full ? historyCutoffEpoch() : latestActivityEpoch(aid);
         LOG.infof("Strava sync starting (athlete=%d, full=%s, after=%s).", aid, full, after);
@@ -57,20 +69,36 @@ public class StravaSync {
         // Phase 1 (tx): upsert + prune, then find clustered activities missing a
         // device name. Counts stashed for the final response.
         Upserted up = QuarkusTransaction.requiringNew().call(() -> {
+            DedupService.lockWrites(aid);
             int upserted = upsert(aid, raw);
             int pruned = pruneOld(aid, historyCutoffDate(LocalDate.now()));
-            List<Long> need = Dedup.clusteredNeedingDevice(
+            List<Long> need = namesLater ? List.of() : Dedup.clusteredNeedingDevice(
                     Activity.list("athleteId = ?1 order by startDate", aid));
             return new Upserted(upserted, pruned, need);
         });
         // Phase 2 (external, no tx): resolve missing device names from Strava.
         DedupService.DeviceFetch df = dedupService.resolveMissingDeviceNames(
-                up.need(), "Bearer " + token, DEVICE_FETCH_CAP);
+                up.need(), "Bearer " + token, DedupService.DEVICE_FETCH_CAP);
         // Phase 2.5 (tx): cache fetched names before the finalize can fail, so a
         // rebuild/seed error doesn't waste the Strava quota on the next run.
         dedupService.persistDeviceNames(aid, df.devices());
         // Phase 3 (tx): dedup (device-aware) → seed → rebuild → build the response.
-        return QuarkusTransaction.requiringNew().call(() -> finalizeSync(aid, raw.size(), up, df.fetched()));
+        Finalized done = QuarkusTransaction.requiringNew().call(
+                () -> finalizeSync(aid, raw.size(), up, df.fetched()));
+        if (namesLater && done.deviceRemaining() > 0) startNameLookups(aid, !raw.isEmpty(), done.seeded());
+        return done.response();
+    }
+
+    /** Submitted before the sync job ends, so a client that reads the job summary
+     * right after the result already sees the lookups running. */
+    private void startNameLookups(int aid, boolean newActivities, Analysis.Seeded seeded) {
+        try {
+            if (newActivities) dedupService.requestAnotherPass(aid);
+            jobs.submit(aid, "dedup", () -> dedupService.lookUpNamesAndRemark(aid, seeded));
+        } catch (RuntimeException e) {
+            // The sync is stored and complete without the names; the next one asks again.
+            LOG.warnf(e, "Device-name lookups could not start for athlete %d.", aid);
+        }
     }
 
     /** Parse and import a Strava GDPR export. One cutoff serves both steps, so an
@@ -90,7 +118,7 @@ public class StravaSync {
      * lookups, since there's no token) → seed thresholds → rebuild the PMC. Port
      * of services.import_archive's tail. `with_streams` counts the activities whose
      * file was read and had power; files older than the cutoff are not read. */
-    private Map<String, Object> runImport(int aid, List<Map<String, Object>> activities, LocalDate cutoff) {
+    Map<String, Object> runImport(int aid, List<Map<String, Object>> activities, LocalDate cutoff) {
         int withStreams = 0;
         for (Map<String, Object> a : activities) {
             if (Boolean.TRUE.equals(a.get("device_watts"))) {
@@ -99,6 +127,7 @@ public class StravaSync {
         }
         final int streams = withStreams;
         return QuarkusTransaction.requiringNew().call(() -> {
+            DedupService.lockWrites(aid);
             int upserted = upsert(aid, activities);
             int pruned = pruneOld(aid, cutoff);
             List<Activity> acts = Activity.list("athleteId = ?1 order by startDate", aid);
@@ -122,6 +151,9 @@ public class StravaSync {
     }
 
     private record Upserted(int upserted, int pruned, List<Long> need) {}
+
+    /** {@code seeded} is null unless this sync inferred the thresholds. */
+    private record Finalized(Map<String, Object> response, int deviceRemaining, Analysis.Seeded seeded) {}
 
     /** Paginated fetch, mirroring strava.fetch_activities (per_page 200 until a
      * short page). Null `after` is omitted by the client (full history). */
@@ -153,10 +185,12 @@ public class StravaSync {
      * device-aware), seed thresholds if the profile is empty (re-costs
      * activities), then rebuild the PMC. Order matches FastAPI run_sync:
      * dedup → seed → rebuild. */
-    Map<String, Object> finalizeSync(int aid, int fetchedCount, Upserted up, int deviceFetched) {
+    private Finalized finalizeSync(int aid, int fetchedCount, Upserted up, int deviceFetched) {
+        DedupService.lockWrites(aid);
         // Device names already committed (phase 2.5) — this reload sees them.
         List<Activity> acts = Activity.list("athleteId = ?1 order by startDate", aid);
         Dedup.Result d = Dedup.markDuplicates(acts);
+        Analysis.ProfileValues before = Analysis.ProfileValues.of(aid);
         Map<String, Object> seeded = Analysis.seedProfileIfEmpty(aid, LocalDate.now());
         int metricsDays = MetricsWrite.rebuildMetrics(aid, acts);
         int deviceRemaining = Dedup.countDeviceless(d.clusters());
@@ -176,7 +210,8 @@ public class StravaSync {
         LOG.infof("Strava sync done: fetched=%d upserted=%d pruned=%d dups=%d device_fetched=%d days=%d%s",
                 fetchedCount, up.upserted(), up.pruned(), d.duplicates(), deviceFetched, metricsDays,
                 seeded != null ? " (thresholds inferred)" : "");
-        return out;
+        return new Finalized(out, deviceRemaining,
+                seeded == null ? null : new Analysis.Seeded(before, Analysis.ProfileValues.of(aid)));
     }
 
     /** upsert_activities: map each raw activity, dedup the batch by id, then
