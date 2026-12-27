@@ -15,6 +15,11 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
+import java.util.logging.SimpleFormatter;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.AfterEach;
@@ -106,15 +111,70 @@ class StravaUpsertTest {
     }
 
     @Test
-    void anIdStoredForAnotherAthleteStaysTheirsAndDoesNotFailTheRest() {
+    void updatesOnlyTheAthletesOwnRowsAndStoresTheRest() {
         store(FIRST_ID, otherAid);
+        String before = rowText(FIRST_ID);
 
         int upserted = upsert(List.of(run(FIRST_ID, "shared id"), run(FIRST_ID + 1, "mine")));
 
         assertEquals(2, upserted);
-        assertEquals(otherAid, find(FIRST_ID).athleteId);
+        assertEquals(before, rowText(FIRST_ID));
         assertEquals(1, count());
         assertEquals(aid, find(FIRST_ID + 1).athleteId);
+        assertEquals("mine", find(FIRST_ID + 1).name);
+    }
+
+    @Test
+    void mixedBatchesKeepTheScopeOnBothSidesOfALookupBoundary() {
+        int[] others = {0, 499, 500, 999, 1_000, MANY - 1};
+        int[] stored = {1, 498, 501, 1_001};
+        for (int i : others) store(FIRST_ID + i, otherAid);
+        for (int i : stored) store(FIRST_ID + i, aid);
+        Map<Integer, String> before = new HashMap<>();
+        for (int i : others) before.put(i, rowText(FIRST_ID + i));
+        List<Map<String, Object>> raw = new ArrayList<>();
+        for (int i = 0; i < MANY; i++) raw.add(run(FIRST_ID + i, "Mixed " + i));
+
+        long statements = statementsFor(raw);
+
+        for (int i : others) assertEquals(before.get(i), rowText(FIRST_ID + i), "activity " + i);
+        for (int i : stored) assertEquals("Mixed " + i, find(FIRST_ID + i).name, "activity " + i);
+        for (int i : new int[] {2, 497, 502, 998, 1_002, MANY - 2}) {
+            assertEquals("Mixed " + i, find(FIRST_ID + i).name, "activity " + i);
+        }
+        assertEquals(MANY - others.length, count());
+        assertTrue(statements <= MAX_STATEMENTS, "took " + statements + " statements");
+    }
+
+    @Test
+    void skippedRowsAreLoggedOnceAsACount() {
+        store(FIRST_ID, otherAid);
+        store(FIRST_ID + 1, otherAid);
+        List<String> warnings = new ArrayList<>();
+        Handler handler = new Handler() {
+            @Override
+            public void publish(LogRecord record) {
+                if (record.getLevel().intValue() >= Level.WARNING.intValue()) {
+                    warnings.add(new SimpleFormatter().formatMessage(record));
+                }
+            }
+
+            @Override
+            public void flush() {}
+
+            @Override
+            public void close() {}
+        };
+        Logger logger = Logger.getLogger(StravaSync.class.getName());
+        logger.addHandler(handler);
+        try {
+            upsert(List.of(run(FIRST_ID + 2, "mine")));
+            assertEquals(List.of(), warnings);
+            upsert(List.of(run(FIRST_ID, "a"), run(FIRST_ID + 1, "b"), run(FIRST_ID + 2, "mine")));
+        } finally {
+            logger.removeHandler(handler);
+        }
+        assertEquals(List.of("Activity upsert: 2 skipped, not in this athlete's scope."), warnings);
     }
 
     @Test
@@ -152,6 +212,13 @@ class StravaUpsertTest {
 
     private static Activity find(long id) {
         return QuarkusTransaction.requiringNew().call(() -> Activity.findById(id));
+    }
+
+    /** Every column of the stored row, including those the entity does not map. */
+    private static String rowText(long id) {
+        return QuarkusTransaction.requiringNew().call(() -> (String) Activity.getEntityManager()
+                .createNativeQuery("SELECT CAST(a AS text) FROM activities a WHERE a.id = ?1")
+                .setParameter(1, id).getSingleResult());
     }
 
     private static int newAthlete() {

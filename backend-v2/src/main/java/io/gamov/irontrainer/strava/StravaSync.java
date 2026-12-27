@@ -167,7 +167,9 @@ public class StravaSync {
 
     /** upsert_activities: map each raw activity, dedup the batch by id, then
      * insert-or-update by Strava id (device_name / is_duplicate are preserved on
-     * update — _map_activity doesn't touch them). Package-private for its test. */
+     * update — _map_activity doesn't touch them). Only rows of this athlete are
+     * written; an id stored under another athlete is skipped. Returns the number of
+     * distinct activities in the input. Package-private for its test. */
     int upsert(int aid, List<Map<String, Object>> raw) {
         Thresholds th = MetricsWrite.thresholds(aid);
         Map<Long, Map<String, Object>> byId = new LinkedHashMap<>();  // last-wins per id
@@ -177,11 +179,16 @@ public class StravaSync {
             byId.put(id.longValue(), StravaMapping.mapActivity(r, th, aid));
         }
         Map<Long, Activity> existing = loadByIds(List.copyOf(byId.keySet()));
+        int skipped = 0;
         for (Map.Entry<Long, Map<String, Object>> e : byId.entrySet()) {
             long id = e.getKey();
             Map<String, Object> m = e.getValue();
             Activity a = existing.get(id);
             boolean isNew = a == null;
+            if (!isNew && a.athleteId != aid) {
+                skipped++;
+                continue;
+            }
             if (isNew) {
                 a = new Activity();
                 a.id = id;
@@ -190,11 +197,12 @@ public class StravaSync {
             applyMapped(a, m, isNew);
             if (isNew) a.persist();
         }
+        if (skipped > 0) LOG.warnf("Activity upsert: %d skipped, not in this athlete's scope.", skipped);
         return byId.size();
     }
 
-    /** The stored rows among the given ids, whichever athlete owns them: the id
-     * is the primary key, so leaving a foreign row out would insert it again. */
+    /** The stored rows among the given ids, whichever athlete they belong to: the
+     * id is the primary key, so the caller must know every id already in use. */
     private static Map<Long, Activity> loadByIds(List<Long> ids) {
         Map<Long, Activity> out = new HashMap<>();
         for (int from = 0; from < ids.size(); from += LOOKUP_BATCH) {

@@ -6,7 +6,10 @@ import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
+import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -23,6 +26,55 @@ class StravaSyncTest {
 
     @Inject
     StravaSync sync;
+
+    /** The stub serves fixed ids, so each test starts and ends without them. */
+    @BeforeEach
+    @AfterEach
+    void removeStubbedActivities() {
+        QuarkusTransaction.requiringNew().run(() -> Activity.delete("id in ?1", List.of(111L, 222L)));
+    }
+
+    @Test
+    void syncUpdatesOnlyTheAthletesOwnActivities() {
+        int other = QuarkusTransaction.requiringNew().call(() -> {
+            Athlete a = new Athlete();
+            a.persist();
+            Activity stored = new Activity();
+            stored.id = 111L;
+            stored.athleteId = a.id;
+            stored.sport = "Swim";
+            stored.name = "before";
+            stored.startDate = "2026-06-01T08:00:00";
+            stored.createdAt = "2026-06-01T10:00:00+00:00";
+            stored.persist();
+            return a.id;
+        });
+        int aid = QuarkusTransaction.requiringNew().call(() -> {
+            Athlete a = new Athlete();
+            a.stravaRefreshToken = "OLD_REFRESH";
+            a.stravaTokenExpiresAt = 0L;
+            a.persist();
+            return a.id;
+        });
+        String before = rowText(111L);
+
+        Map<String, Object> r = sync.runSync(aid, true);
+
+        assertEquals(before, rowText(111L));
+        assertEquals(2, r.get("fetched"));
+        assertEquals(2, r.get("upserted"));
+        assertEquals(1, r.get("total_activities"));
+        QuarkusTransaction.requiringNew().run(() -> {
+            assertEquals(aid, Activity.<Activity>findById(222L).athleteId);
+            assertEquals(1, Activity.count("athleteId", other));
+        });
+    }
+
+    private static String rowText(long id) {
+        return QuarkusTransaction.requiringNew().call(() -> (String) Activity.getEntityManager()
+                .createNativeQuery("SELECT CAST(a AS text) FROM activities a WHERE a.id = ?1")
+                .setParameter(1, id).getSingleResult());
+    }
 
     @Test
     void syncRefreshesTokenUpsertsMapsAndRebuilds() {
