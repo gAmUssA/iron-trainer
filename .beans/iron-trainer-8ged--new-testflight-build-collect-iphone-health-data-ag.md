@@ -5,7 +5,7 @@ status: in-progress
 type: task
 priority: high
 created_at: 2026-12-24T05:22:29Z
-updated_at: 2026-12-24T05:22:29Z
+updated_at: 2026-12-27T00:44:25Z
 ---
 
 The iPhone app is how sleep, HRV, resting heart rate, respiratory rate, wrist temperature, weight and VO2max reach Iron Trainer. It has not been used for a while. The last iOS commits are from 2026-08-16, and TestFlight builds stop opening 90 days after upload, so any build from then expired in November at the latest.
@@ -39,3 +39,7 @@ The iPhone app is how sleep, HRV, resting heart rate, respiratory rate, wrist te
 ## TestFlight build
 
 Build 0.1.0 (202612240103) was uploaded on 2026-12-24 and is ready for internal testing. It does not include the week strip. The device checks above are still open.
+
+## Build with the sleep fix (2026-12-26)
+
+The owner asked for a new TestFlight build with #157, #172 and #177. The "What to Test" note is rewritten for it. First open should happen in the home time zone (iron-trainer-g0tz).
