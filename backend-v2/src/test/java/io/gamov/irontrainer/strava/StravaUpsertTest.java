@@ -15,11 +15,11 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.logging.Handler;
-import java.util.logging.Level;
-import java.util.logging.LogRecord;
-import java.util.logging.Logger;
-import java.util.logging.SimpleFormatter;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.AfterEach;
@@ -111,70 +111,61 @@ class StravaUpsertTest {
     }
 
     @Test
-    void updatesOnlyTheAthletesOwnRowsAndStoresTheRest() {
+    void storesAnIdThatAnotherAthleteAlsoHas() {
         store(FIRST_ID, otherAid);
-        String before = rowText(FIRST_ID);
+        String before = rowText(otherAid, FIRST_ID);
 
-        int upserted = upsert(List.of(run(FIRST_ID, "shared id"), run(FIRST_ID + 1, "mine")));
+        assertEquals(2, upsert(List.of(run(FIRST_ID, "shared id"), run(FIRST_ID + 1, "mine"))));
+        assertEquals(2, upsert(List.of(run(FIRST_ID, "updated"), run(FIRST_ID + 1, "mine"))));
 
-        assertEquals(2, upserted);
-        assertEquals(before, rowText(FIRST_ID));
-        assertEquals(1, count());
-        assertEquals(aid, find(FIRST_ID + 1).athleteId);
+        assertEquals(before, rowText(otherAid, FIRST_ID));
+        assertEquals(2, count());
+        assertEquals("updated", find(FIRST_ID).name);
         assertEquals("mine", find(FIRST_ID + 1).name);
     }
 
     @Test
     void mixedBatchesKeepTheScopeOnBothSidesOfALookupBoundary() {
         int[] others = {0, 499, 500, 999, 1_000, MANY - 1};
-        int[] stored = {1, 498, 501, 1_001};
+        int[] stored = {0, 1, 498, 500, 501, 1_001};
         for (int i : others) store(FIRST_ID + i, otherAid);
         for (int i : stored) store(FIRST_ID + i, aid);
         Map<Integer, String> before = new HashMap<>();
-        for (int i : others) before.put(i, rowText(FIRST_ID + i));
+        for (int i : others) before.put(i, rowText(otherAid, FIRST_ID + i));
         List<Map<String, Object>> raw = new ArrayList<>();
         for (int i = 0; i < MANY; i++) raw.add(run(FIRST_ID + i, "Mixed " + i));
 
         long statements = statementsFor(raw);
 
-        for (int i : others) assertEquals(before.get(i), rowText(FIRST_ID + i), "activity " + i);
-        for (int i : stored) assertEquals("Mixed " + i, find(FIRST_ID + i).name, "activity " + i);
-        for (int i : new int[] {2, 497, 502, 998, 1_002, MANY - 2}) {
+        for (int i : others) assertEquals(before.get(i), rowText(otherAid, FIRST_ID + i), "activity " + i);
+        for (int i : new int[] {0, 1, 2, 497, 498, 499, 500, 501, 999, 1_000, 1_001, MANY - 1}) {
             assertEquals("Mixed " + i, find(FIRST_ID + i).name, "activity " + i);
         }
-        assertEquals(MANY - others.length, count());
+        assertEquals(MANY, count());
         assertTrue(statements <= MAX_STATEMENTS, "took " + statements + " statements");
     }
 
+    /** Neither insert may wait for the other: both rows are written before either commit. */
     @Test
-    void skippedRowsAreLoggedOnceAsACount() {
-        store(FIRST_ID, otherAid);
-        store(FIRST_ID + 1, otherAid);
-        List<String> warnings = new ArrayList<>();
-        Handler handler = new Handler() {
-            @Override
-            public void publish(LogRecord record) {
-                if (record.getLevel().intValue() >= Level.WARNING.intValue()) {
-                    warnings.add(new SimpleFormatter().formatMessage(record));
-                }
-            }
-
-            @Override
-            public void flush() {}
-
-            @Override
-            public void close() {}
-        };
-        Logger logger = Logger.getLogger(StravaSync.class.getName());
-        logger.addHandler(handler);
+    void twoAthletesInsertTheSameIdAtTheSameTime() throws Exception {
+        CyclicBarrier bothWritten = new CyclicBarrier(2);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
-            upsert(List.of(run(FIRST_ID + 2, "mine")));
-            assertEquals(List.of(), warnings);
-            upsert(List.of(run(FIRST_ID, "a"), run(FIRST_ID + 1, "b"), run(FIRST_ID + 2, "mine")));
+            List<Future<Integer>> results = new ArrayList<>();
+            for (int athlete : new int[] {aid, otherAid}) {
+                results.add(pool.submit(() -> QuarkusTransaction.requiringNew().call(() -> {
+                    int n = sync.upsert(athlete, List.of(run(FIRST_ID, "of " + athlete)));
+                    Activity.flush();
+                    bothWritten.await(30, TimeUnit.SECONDS);
+                    return n;
+                })));
+            }
+            for (Future<Integer> r : results) assertEquals(1, r.get(60, TimeUnit.SECONDS));
         } finally {
-            logger.removeHandler(handler);
+            pool.shutdownNow();
         }
-        assertEquals(List.of("Activity upsert: 2 skipped, not in this athlete's scope."), warnings);
+        assertEquals("of " + aid, find(FIRST_ID).name);
+        assertTrue(rowText(otherAid, FIRST_ID).contains("of " + otherAid));
     }
 
     @Test
@@ -210,15 +201,15 @@ class StravaUpsertTest {
         return QuarkusTransaction.requiringNew().call(() -> Activity.count("athleteId", aid));
     }
 
-    private static Activity find(long id) {
-        return QuarkusTransaction.requiringNew().call(() -> Activity.findById(id));
+    private Activity find(long id) {
+        return QuarkusTransaction.requiringNew().call(() -> Activity.findById(new Activity.PK(aid, id)));
     }
 
     /** Every column of the stored row, including those the entity does not map. */
-    private static String rowText(long id) {
+    private static String rowText(int athleteId, long id) {
         return QuarkusTransaction.requiringNew().call(() -> (String) Activity.getEntityManager()
-                .createNativeQuery("SELECT CAST(a AS text) FROM activities a WHERE a.id = ?1")
-                .setParameter(1, id).getSingleResult());
+                .createNativeQuery("SELECT CAST(a AS text) FROM activities a WHERE a.athlete_id = ?1 AND a.id = ?2")
+                .setParameter(1, athleteId).setParameter(2, id).getSingleResult());
     }
 
     private static int newAthlete() {

@@ -67,7 +67,7 @@ public class StravaSync {
                 up.need(), "Bearer " + token, DEVICE_FETCH_CAP);
         // Phase 2.5 (tx): cache fetched names before the finalize can fail, so a
         // rebuild/seed error doesn't waste the Strava quota on the next run.
-        dedupService.persistDeviceNames(df.devices());
+        dedupService.persistDeviceNames(aid, df.devices());
         // Phase 3 (tx): dedup (device-aware) → seed → rebuild → build the response.
         return QuarkusTransaction.requiringNew().call(() -> finalizeSync(aid, raw.size(), up, df.fetched()));
     }
@@ -167,8 +167,8 @@ public class StravaSync {
 
     /** upsert_activities: map each raw activity, dedup the batch by id, then
      * insert-or-update by Strava id (device_name / is_duplicate are preserved on
-     * update — _map_activity doesn't touch them). Only rows of this athlete are
-     * written; an id stored under another athlete is skipped. Returns the number of
+     * update — _map_activity doesn't touch them). Only this athlete's rows are read
+     * and written; another athlete can store the same id. Returns the number of
      * distinct activities in the input. Package-private for its test. */
     int upsert(int aid, List<Map<String, Object>> raw) {
         Thresholds th = MetricsWrite.thresholds(aid);
@@ -178,17 +178,12 @@ public class StravaSync {
             if (!(r.get("id") instanceof Number id) || id.longValue() == 0) continue;
             byId.put(id.longValue(), StravaMapping.mapActivity(r, th, aid));
         }
-        Map<Long, Activity> existing = loadByIds(List.copyOf(byId.keySet()));
-        int skipped = 0;
+        Map<Long, Activity> existing = loadByIds(aid, List.copyOf(byId.keySet()));
         for (Map.Entry<Long, Map<String, Object>> e : byId.entrySet()) {
             long id = e.getKey();
             Map<String, Object> m = e.getValue();
             Activity a = existing.get(id);
             boolean isNew = a == null;
-            if (!isNew && a.athleteId != aid) {
-                skipped++;
-                continue;
-            }
             if (isNew) {
                 a = new Activity();
                 a.id = id;
@@ -197,17 +192,15 @@ public class StravaSync {
             applyMapped(a, m, isNew);
             if (isNew) a.persist();
         }
-        if (skipped > 0) LOG.warnf("Activity upsert: %d skipped, not in this athlete's scope.", skipped);
         return byId.size();
     }
 
-    /** The stored rows among the given ids, whichever athlete they belong to: the
-     * id is the primary key, so the caller must know every id already in use. */
-    private static Map<Long, Activity> loadByIds(List<Long> ids) {
+    /** The athlete's stored rows among the given ids. */
+    private static Map<Long, Activity> loadByIds(int aid, List<Long> ids) {
         Map<Long, Activity> out = new HashMap<>();
         for (int from = 0; from < ids.size(); from += LOOKUP_BATCH) {
             List<Long> batch = ids.subList(from, Math.min(from + LOOKUP_BATCH, ids.size()));
-            for (Activity a : Activity.<Activity>list("id in ?1", batch)) {
+            for (Activity a : Activity.<Activity>list("athleteId = ?1 and id in ?2", aid, batch)) {
                 out.put(a.id, a);
             }
         }

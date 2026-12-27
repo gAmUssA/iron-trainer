@@ -35,7 +35,7 @@ public class AdminUsersResource {
     @RequireAdmin
     public Map<String, Object> users() {
         Map<Integer, Object[]> activities = countsByAthlete(
-                "select a.athleteId, count(a) from Activity a group by a.athleteId");
+                "select a.athleteId, count(a.id) from Activity a group by a.athleteId");
         Map<Integer, Object[]> jobs = countsByAthlete(
                 "select j.athleteId, count(j), count(case when j.status = 'failed' then 1 end)"
                         + " from Job j group by j.athleteId");

@@ -101,3 +101,4 @@ convention existed (the greenfield build + the two shipped feature PRs).
 | [0077](0077-self-hosted-fonts.md) | Fonts are served by the app | Accepted |
 | [0079](0079-saved-ai-race-day-plan.md) | The Nutrition tab reuses the last AI race-day plan | Accepted |
 | [0080](0080-attempt-limits-per-connecting-client.md) | Attempt limits count per connecting client | Accepted |
+| [0082](0082-activities-keyed-by-athlete-and-id.md) | Activities are keyed by athlete and id | Proposed |

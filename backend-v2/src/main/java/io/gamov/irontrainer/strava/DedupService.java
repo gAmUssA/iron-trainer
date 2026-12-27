@@ -71,9 +71,9 @@ public class DedupService {
      * cached, resume next run" guarantee; mirrors repo.set_device_name committing
      * per fetch). Loads only the fetched activities. */
     @Transactional
-    public void persistDeviceNames(Map<Long, String> devices) {
+    public void persistDeviceNames(int aid, Map<Long, String> devices) {
         if (devices.isEmpty()) return;
-        for (Activity a : Activity.<Activity>list("id in ?1", devices.keySet())) {
+        for (Activity a : Activity.<Activity>list("athleteId = ?1 and id in ?2", aid, devices.keySet())) {
             a.deviceName = devices.get(a.id);   // may be null — Strava reported none
         }
     }

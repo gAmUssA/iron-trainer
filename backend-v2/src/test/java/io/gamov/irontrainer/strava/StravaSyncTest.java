@@ -35,45 +35,44 @@ class StravaSyncTest {
     }
 
     @Test
-    void syncUpdatesOnlyTheAthletesOwnActivities() {
-        int other = QuarkusTransaction.requiringNew().call(() -> {
-            Athlete a = new Athlete();
-            a.persist();
-            Activity stored = new Activity();
-            stored.id = 111L;
-            stored.athleteId = a.id;
-            stored.sport = "Swim";
-            stored.name = "before";
-            stored.startDate = "2026-06-01T08:00:00";
-            stored.createdAt = "2026-06-01T10:00:00+00:00";
-            stored.persist();
-            return a.id;
+    void twoAthletesSyncTheSameActivityIdsIndependently() {
+        int first = connectedAthlete();
+        int second = connectedAthlete();
+
+        assertEquals(2, sync.runSync(first, true).get("total_activities"));
+        QuarkusTransaction.requiringNew().run(() ->
+                Activity.update("name = 'kept as stored' where athleteId = ?1", first));
+        String ride = rowText(first, 111L);
+        String run = rowText(first, 222L);
+
+        assertEquals(2, sync.runSync(second, true).get("total_activities"));
+        Map<String, Object> again = sync.runSync(second, true);
+
+        assertEquals(2, again.get("upserted"));
+        assertEquals(2, again.get("total_activities"));
+        assertEquals(ride, rowText(first, 111L));
+        assertEquals(run, rowText(first, 222L));
+        QuarkusTransaction.requiringNew().run(() -> {
+            Activity own = Activity.findById(new Activity.PK(second, 111L));
+            assertEquals("Ride A", own.name);
         });
-        int aid = QuarkusTransaction.requiringNew().call(() -> {
+    }
+
+    private static int connectedAthlete() {
+        return QuarkusTransaction.requiringNew().call(() -> {
             Athlete a = new Athlete();
+            a.ftp = 250.0;
             a.stravaRefreshToken = "OLD_REFRESH";
             a.stravaTokenExpiresAt = 0L;
             a.persist();
             return a.id;
         });
-        String before = rowText(111L);
-
-        Map<String, Object> r = sync.runSync(aid, true);
-
-        assertEquals(before, rowText(111L));
-        assertEquals(2, r.get("fetched"));
-        assertEquals(2, r.get("upserted"));
-        assertEquals(1, r.get("total_activities"));
-        QuarkusTransaction.requiringNew().run(() -> {
-            assertEquals(aid, Activity.<Activity>findById(222L).athleteId);
-            assertEquals(1, Activity.count("athleteId", other));
-        });
     }
 
-    private static String rowText(long id) {
+    private static String rowText(int athleteId, long id) {
         return QuarkusTransaction.requiringNew().call(() -> (String) Activity.getEntityManager()
-                .createNativeQuery("SELECT CAST(a AS text) FROM activities a WHERE a.id = ?1")
-                .setParameter(1, id).getSingleResult());
+                .createNativeQuery("SELECT CAST(a AS text) FROM activities a WHERE a.athlete_id = ?1 AND a.id = ?2")
+                .setParameter(1, athleteId).setParameter(2, id).getSingleResult());
     }
 
     @Test
@@ -97,7 +96,7 @@ class StravaSyncTest {
         assertTrue((int) r.get("metrics_days") > 0, "PMC rebuilt from the synced activities");
 
         QuarkusTransaction.requiringNew().run(() -> {
-            Activity ride = Activity.findById(111L);
+            Activity ride = Activity.findById(new Activity.PK(aid, 111L));
             assertNotNull(ride, "the Ride was upserted");
             assertEquals("Bike", ride.sport);          // normalize_sport("Ride")
             assertEquals(aid, ride.athleteId);
