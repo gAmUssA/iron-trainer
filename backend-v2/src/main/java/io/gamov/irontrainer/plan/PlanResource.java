@@ -325,11 +325,8 @@ public class PlanResource {
 
         // 3) Compliance summary + form flag — both reads, one transaction.
         Object[] cf = QuarkusTransaction.requiringNew().call(() -> {
-            List<PlannedWorkout> wos = PlannedWorkout.forPlan(aid, planId);
-            List<Activity> acts = Activity.list(
-                    "athleteId = ?1 and (isDuplicate = 0 or isDuplicate is null) order by startDate", aid);
-            Map<String, Object> comp = Compliance.recent(
-                    Compliance.Planned.of(wos), Compliance.Actual.of(acts), today, 21);
+            List<Compliance.Planned> wos = complianceWorkouts(aid, planId);
+            Map<String, Object> comp = Compliance.recent(wos, matchedActivities(aid, wos), today, 21);
             MetricDaily last = MetricDaily.find("athleteId = ?1 order by date desc", aid).firstResult();
             return new Object[] {comp, formFlag(last == null ? null : last.tsb)};
         });

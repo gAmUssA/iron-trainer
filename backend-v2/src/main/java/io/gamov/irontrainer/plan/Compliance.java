@@ -1,6 +1,5 @@
 package io.gamov.irontrainer.plan;
 
-import io.gamov.irontrainer.activity.Activity;
 import io.gamov.irontrainer.util.Iso;
 import io.gamov.irontrainer.util.Py;
 import java.time.LocalDate;
@@ -19,28 +18,10 @@ public final class Compliance {
 
     /** The planned-workout fields compliance reads. */
     public record Planned(String date, Double plannedTss, Integer durationS, String status,
-                          Long matchedActivityId) {
-
-        public static List<Planned> of(List<PlannedWorkout> workouts) {
-            List<Planned> out = new ArrayList<>(workouts.size());
-            for (PlannedWorkout w : workouts) {
-                out.add(new Planned(w.date, w.plannedTss, w.durationS, w.status, w.matchedActivityId));
-            }
-            return out;
-        }
-    }
+                          Long matchedActivityId) {}
 
     /** The activity fields compliance reads. Callers pass non-duplicate activities only. */
-    public record Actual(Long id, Double tss, Integer movingTime) {
-
-        public static List<Actual> of(List<Activity> acts) {
-            List<Actual> out = new ArrayList<>(acts.size());
-            for (Activity a : acts) {
-                out.add(new Actual(a.id, a.tss, a.movingTime));
-            }
-            return out;
-        }
-    }
+    public record Actual(Long id, Double tss, Integer movingTime) {}
 
     /** compliance_by_week: planned vs actual per ISO week (Monday start), with
      * completed/skipped/planned counts. Floats rounded to 1 dp (banker's). */
