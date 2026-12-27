@@ -70,9 +70,11 @@ A hosted database is slower, mostly by its network round trips.
 ### Going back
 
 An instance of the previous version that is already running keeps working on the new schema until
-two athletes store the same id. After that its writes to such a row fail and roll back. The
-previous version does not start on the new schema: Flyway reports `Detected applied migration not
-resolved locally: 15`. To go back, stop the app and run this before starting the old version:
+two athletes store the same id. After that its writes to such a row fail and roll back, and its
+activities feed can return the wrong `raw_json` for that id, because it reads `raw_json` by id
+alone. Let the old instance stop soon after the new one is healthy. The previous version does not
+start on the new schema: Flyway reports `Detected applied migration not resolved locally: 15`. To
+go back, stop the app and run this before starting the old version:
 
 ```sql
 BEGIN;

@@ -12,8 +12,8 @@ import java.util.Map;
 import java.util.Objects;
 
 /** Shared activities table (read side). Composite PK (athlete_id, id): the Strava
- * activity id is unique only within an athlete. Read-mostly subset of columns for the verticals that need history
- * (fitness-test prefill; later, race_readiness). */
+ * activity id is unique only within an athlete. Read-mostly subset of columns for
+ * the verticals that need history (fitness-test prefill; later, race_readiness). */
 @Entity
 @Table(name = "activities")
 @IdClass(Activity.PK.class)
