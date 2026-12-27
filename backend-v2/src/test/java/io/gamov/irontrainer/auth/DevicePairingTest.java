@@ -26,7 +26,8 @@ class DevicePairingTest {
     public static class Profile implements QuarkusTestProfile {
         @Override
         public Map<String, String> getConfigOverrides() {
-            return Map.of("irontrainer.default-athlete-id", String.valueOf(AID));
+            return Map.of("irontrainer.default-athlete-id", String.valueOf(AID),
+                    "irontrainer.client-ip-header", "X-Real-IP");
         }
     }
 
@@ -106,14 +107,14 @@ class DevicePairingTest {
 
     @Test
     void claimThrottlesAfterTooManyFailures() {
-        // Isolate this client via a fixed XFF so other tests don't perturb the count.
-        String xff = "203.0.113.7";
+        // Isolate this client via a fixed address so other tests don't perturb the count.
+        String address = "203.0.113.7";
         for (int i = 0; i < 10; i++) {
-            given().header("X-Forwarded-For", xff).contentType("application/json")
+            given().header("X-Real-IP", address).contentType("application/json")
                     .body("{\"code\":\"badcode0\"}")
                     .when().post("/api/device/claim").then().statusCode(400);
         }
-        given().header("X-Forwarded-For", xff).contentType("application/json")
+        given().header("X-Real-IP", address).contentType("application/json")
                 .body("{\"code\":\"badcode0\"}")
                 .when().post("/api/device/claim").then().statusCode(429);
     }
