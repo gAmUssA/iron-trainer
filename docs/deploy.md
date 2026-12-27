@@ -38,6 +38,12 @@ in-memory and streamed), so no volume is needed.
    DATABASE_PASSWORD=<password>
    ```
 
+4. Check the pooler's **Pool Size** (Database Settings): it must be at least **15**. In
+   session mode it caps the connections of all app instances together. One instance keeps
+   10 open, and during a deploy the new instance needs a few before the old one stops.
+   To keep fewer, set `QUARKUS_DATASOURCE_JDBC_MIN_SIZE`. The app does not start if
+   `QUARKUS_DATASOURCE_JDBC_MAX_SIZE` is set below the minimum.
+
 ### 2. Migrations ARE auto-applied in production
 
 Flyway runs on every boot, in every profile. `quarkus.flyway.migrate-at-start=true` in
@@ -112,6 +118,8 @@ than inferring "already applied" from silence.
    `Attempt limits identify clients by …`.
 
 4. Health check path: `/q/health` (also `/api/health`).
+   Leave Railway's sleep setting (Serverless) off. The app checks its open database
+   connections every 30 seconds, and that traffic keeps a service from going to sleep.
 5. Point your **Strava API app** "Authorization Callback Domain" at
    `<app>.up.railway.app`.
 

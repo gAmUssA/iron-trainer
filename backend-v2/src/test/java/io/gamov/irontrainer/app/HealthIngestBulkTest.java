@@ -49,6 +49,8 @@ class HealthIngestBulkTest {
         public Map<String, String> getConfigOverrides() {
             return Map.of("irontrainer.auth-required", "true",
                     "quarkus.hibernate-orm.statistics", "true",
+                    // The pool refuses a minimum above the maximum.
+                    "quarkus.datasource.jdbc.min-size", String.valueOf(POOL_SIZE),
                     "quarkus.datasource.jdbc.max-size", String.valueOf(POOL_SIZE));
         }
     }
