@@ -1,16 +1,17 @@
-New: easier to read, and clearer when something goes wrong
+New: complete nights of sleep, and a faster start
 
-• If the app can't reach the server, your plan stays on screen and tells you how old it is. Pull down on Today to refresh.
-• Today shows your readiness as soon as the app opens, and updates it after new Apple Health data is sent.
-• Text and buttons have stronger contrast, and layouts hold together at very large text sizes.
-• Tap today's workout to open it. The workout screen starts with its title, key facts and intensity chart.
-• The weekly check-in shows Cancel and Check in at all times. Every answer is optional.
-• Signing out asks first.
+• Fixed: a sync at night could shorten the night from a week earlier. Every sync now sends complete days only.
+• Repair: the first sync after this update sends your last 180 days once, which restores shortened nights that are still in Apple Health.
+• Today shows your readiness right away if it is already saved on the phone. Before, it waited for the server.
+• After Apple Health brings something new, readiness and the widgets update by themselves.
+
+Before you start
+Open this build for the first time while you are at home. If you are many time zones away, some nights could land on two dates. Pairing again at home fixes that.
 
 Test on device
-1. Turn on Airplane Mode and pull down on Today. Your plan should stay, with a note about when it was saved. Turn it off and pull again.
-2. Send a workout to your Watch, then open the Workout app there.
-3. Add the Readiness widget to the Lock Screen. It should show Hard, Easy or Rest, not cut off.
-4. Try the largest accessibility text size and dark mode on Today, a workout, the check-in and Settings.
-5. With VoiceOver on, go through the check-in. Each score should be read with its question.
-6. If you skipped earlier builds: Settings → Apple Health → "Sync now" fills in up to 180 days of missing data.
+1. Open the app and wait for the first sync. In Settings, "last sync" should update without an error. This one takes longer than usual.
+2. In the web app, compare a few past nights with Apple Health. The hours should match.
+3. Close the app fully and open it again. Your readiness should appear almost at once.
+4. Turn on Airplane Mode and open the app. Today's readiness and plan should still be there.
+5. The next morning, check that last night's sleep has arrived and that the Readiness widget shows today's call.
+6. Sign out and pair again. No old readiness should show before the new data arrives.
