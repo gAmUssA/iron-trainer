@@ -148,6 +148,41 @@ class StravaArchiveTest {
         }
     }
 
+    /** Average and maximum heart rate show which readings of each GPX were used. */
+    @Test
+    void gpxReadingsComeOnlyFromNumbersInPowerAndHeartRateTags() throws Exception {
+        String[] tracks = {
+                "<hr>100</hr><hr>140</hr>",
+                "<HR> 100\n</HR><heartRate>140</heartRate>",
+                "<hr>1e2</hr><hr><![CDATA[140]]></hr>",
+                "<hr>1<!-- split -->00</hr><hr>&#49;40</hr>",
+                "<hr>100</hr><hr></hr><hr/><hr>1,400</hr><hr>n/a</hr><hr>140</hr>",
+                "<ele>900</ele><time>2026-05-01T07:00:00Z</time><cad>88</cad><hr>100</hr><hr>140</hr>",
+                "<ext><hr>100</hr>900</ext><hr>140</hr>",
+                "<hr>900<max>1</max></hr><hr>100</hr><hr>140</hr>",
+                "<x:ext xmlns:x=\"urn:x\"><x:hr>100</x:hr></x:ext><hr>140</hr>",
+        };
+        StringBuilder csv = new StringBuilder("Activity ID,Activity Date,Filename\n");
+        Path zip = tmp.resolve("gpx.zip");
+        try (ZipOutputStream z = new ZipOutputStream(Files.newOutputStream(zip))) {
+            for (int i = 0; i < tracks.length; i++) {
+                csv.append(i + 1).append(",\"May 1, 2021, 6:00:00 AM\",").append(i).append(".gpx\n");
+                put(z, "activities/" + i + ".gpx",
+                        ("<gpx>" + tracks[i] + "</gpx>").getBytes(StandardCharsets.UTF_8));
+            }
+            put(z, "activities.csv", csv.toString().getBytes(StandardCharsets.UTF_8));
+        }
+
+        List<Map<String, Object>> acts = StravaArchive.parse(zip, null);
+
+        assertEquals(tracks.length, acts.size());
+        for (int i = 0; i < tracks.length; i++) {
+            assertEquals(120L, acts.get(i).get("average_heartrate"), tracks[i]);
+            assertEquals(140L, acts.get(i).get("max_heartrate"), tracks[i]);
+            assertNull(acts.get(i).get("average_watts"), tracks[i]);
+        }
+    }
+
     @Test
     void missingActivitiesCsvIsRejected() throws Exception {
         Path zip = tmp.resolve("bad.zip");

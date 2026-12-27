@@ -419,13 +419,15 @@ public final class StravaArchive {
                     text.append(r.getText());
                 } else if (ev == XMLStreamConstants.END_ELEMENT) {
                     String name = r.getLocalName().toLowerCase(Locale.ROOT);
-                    Double val = plainDouble(text.toString());
+                    // Most tags hold no number; parsing their text throws, which is slow.
+                    List<Double> series = switch (name) {
+                        case "power", "watts" -> power;
+                        case "hr", "heartrate" -> hr;
+                        default -> null;
+                    };
+                    Double val = series == null ? null : plainDouble(text.toString());
                     if (val != null) {
-                        if (name.equals("power") || name.equals("watts")) {
-                            power.add(val);
-                        } else if (name.equals("hr") || name.equals("heartrate")) {
-                            hr.add(val);
-                        }
+                        series.add(val);
                     }
                     text.setLength(0);
                 }
