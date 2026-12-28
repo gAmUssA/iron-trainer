@@ -12,7 +12,7 @@ import io.gamov.irontrainer.plan.PlannedWorkout;
 import io.gamov.irontrainer.races.Races;
 import io.gamov.irontrainer.util.Params;
 import io.gamov.irontrainer.util.PyJson;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;

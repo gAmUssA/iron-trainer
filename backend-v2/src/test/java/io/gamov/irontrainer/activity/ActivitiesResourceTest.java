@@ -4,8 +4,8 @@ import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.equalTo;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import io.gamov.irontrainer.athlete.Athlete;
 import io.gamov.irontrainer.auth.BearerAuthFilter;
 import io.gamov.irontrainer.auth.DeviceToken;
@@ -78,7 +78,7 @@ class ActivitiesResourceTest {
     @ParameterizedTest
     @ValueSource(strings = {"limit=500", "limit=0", "limit=1", "limit=7", "limit=29", "limit=30", "limit=31", "limit=2147483647",
             "limit=-1", "limit=-24", "limit=-29", "limit=-30", "limit=-31", "limit=-2147483648"})
-    void sameJsonAsCuttingTheWholeHistoryInMemory(String query) throws JsonProcessingException {
+    void sameJsonAsCuttingTheWholeHistoryInMemory(String query) throws JacksonException {
         int limit = Integer.parseInt(query.substring("limit=".length()));
         assertEquals(json.writeValueAsString(wholeHistoryReference(limit, true)), get(query).asString());
         assertEquals(json.writeValueAsString(wholeHistoryReference(limit, false)),

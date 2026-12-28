@@ -1,6 +1,6 @@
 package io.gamov.irontrainer.util;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -27,7 +27,7 @@ public final class PyJson {
     public static String dumps(Object obj) {
         try {
             return MAPPER.writeValueAsString(obj);
-        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+        } catch (tools.jackson.core.JacksonException e) {
             throw new RuntimeException("json.dumps failed", e);
         }
     }
@@ -38,7 +38,7 @@ public final class PyJson {
     public static Object loads(String s) {
         try {
             return MAPPER.readValue(s, Object.class);
-        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+        } catch (tools.jackson.core.JacksonException e) {
             throw new RuntimeException("json.loads failed", e);
         }
     }

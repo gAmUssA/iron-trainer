@@ -6,8 +6,8 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import io.gamov.irontrainer.DbWork;
 import io.gamov.irontrainer.activity.Activity;
 import io.gamov.irontrainer.athlete.Athlete;
@@ -106,7 +106,7 @@ class AdminUsersResourceTest {
     }
 
     @Test
-    void usersListIsTheSameJsonAsPerUserCountsOnMixedData() throws JsonProcessingException {
+    void usersListIsTheSameJsonAsPerUserCountsOnMixedData() throws JacksonException {
         int empty = athlete("No rows", 0, 0, 0);
         int activitiesOnly = athlete("Activities only", 3, 0, 0);
         int jobsOnly = athlete("Jobs only", 0, 4, 0);

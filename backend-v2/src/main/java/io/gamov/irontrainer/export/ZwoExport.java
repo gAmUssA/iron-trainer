@@ -1,7 +1,7 @@
 package io.gamov.irontrainer.export;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import io.gamov.irontrainer.plan.PlannedWorkout;
 import jakarta.enterprise.context.ApplicationScoped;
 
@@ -28,12 +28,12 @@ public class ZwoExport {
                 if (dur <= 0) continue;
                 JsonNode t = step.path("target");
                 double lo = 0.6, hi = 0.6;
-                if ("power".equals(t.path("type").asText())
+                if ("power".equals(t.path("type").asString(""))
                         && t.path("low").asDouble(0) > 0 && t.path("high").asDouble(0) > 0) {
                     lo = t.path("low").asDouble() / ftp;
                     hi = t.path("high").asDouble() / ftp;
                 }
-                String kind = step.path("type").asText("");
+                String kind = step.path("type").asString("");
                 if (kind.equals("warmup")) {
                     segments.append(String.format(Locale.ROOT,
                         "    <Warmup Duration=\"%d\" PowerLow=\"%.3f\" PowerHigh=\"%.3f\"/>%n", dur, lo, hi));
