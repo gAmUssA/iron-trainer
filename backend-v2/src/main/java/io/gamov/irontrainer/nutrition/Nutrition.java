@@ -125,7 +125,7 @@ public final class Nutrition {
         if (durationS < MIN_FUELED_DURATION_S) {
             out.put("needed", false);
             out.put("duration_s", (long) durationS);
-            out.put("note", "Under 45 min — no in-session fueling needed. Start well-hydrated.");
+            out.put("note", "Under 45 min: no in-session fueling needed. Start well-hydrated.");
             return out;
         }
 
@@ -255,7 +255,7 @@ public final class Nutrition {
             items.add(item("pre_race", -60L, "Pre-race snack", snack1h, 300L, 300L,
                     "Energy bar or sports drink; sip electrolytes until the start."));
         } else {
-            adjustments.add("Body weight not set — pre-race and recovery amounts omitted.");
+            adjustments.add("Body weight not set, so pre-race and recovery amounts omitted.");
         }
 
         items.add(item("swim", 0L, "Swim", 0L, 0L, 0L,
@@ -269,7 +269,7 @@ public final class Nutrition {
         items.add(item("t1", swimMin, "T1", Py.roundInt(gelG), 200L, null,
                 "One gel + water while transitioning."));
         long gelInterval = bikeCarbH != 0 ? Math.max(Py.roundInt(60.0 * gelG / bikeCarbH), 15L) : 60L;
-        String bikeNotes = Py.f0(bikeCarbH) + " g/h — one " + Py.f0(gelG) + " g gel every "
+        String bikeNotes = Py.f0(bikeCarbH) + " g/h: one " + Py.f0(gelG) + " g gel every "
                 + gelInterval + " min"
                 + (needsMtc(bikeCarbH) ? " (glucose:fructose blend above 60 g/h)" : "")
                 + ". The bike is where most of the eating happens.";
@@ -292,7 +292,7 @@ public final class Nutrition {
                 Py.roundInt(runCarbH * runH),
                 runFluidH != null ? Py.roundInt(runFluidH * runH) : null,
                 runSodiumH != null ? Py.roundInt(runSodiumH * runH) : null,
-                Py.f0(runCarbH) + " g/h — gel or chews every 20-25 min, fluid at every aid station.");
+                Py.f0(runCarbH) + " g/h: gel or chews every 20-25 min, fluid at every aid station.");
         run.put("phase_duration_s", (long) legs.get("run"));
         items.add(run);
 
@@ -312,7 +312,7 @@ public final class Nutrition {
         String summary = "~" + totalCarbs + " g carbs across the race "
                 + "(bike " + Py.f0(bikeCarbH) + " g/h, run " + Py.f0(runCarbH) + " g/h)"
                 + (bikeFluidH != null ? ", fluid ~" + Py.f0(bikeFluidH) + " mL/h" : "")
-                + ". Practice this in training — nothing new on race day.";
+                + ". Practice this in training: nothing new on race day.";
 
         Map<String, Object> raceOut = new LinkedHashMap<>();
         raceOut.put("name", race == null ? null : race.get("name"));
@@ -406,7 +406,7 @@ public final class Nutrition {
                 if (num(i.get("sodium_mg")) != 0) anySodium = true;
             }
             if (fluid / durH > PLAIN_WATER_SAFE_ML_H && !anySodium) {
-                notes.add(phase + ": >750 mL/h fluid without sodium — add electrolytes.");
+                notes.add(phase + ": >750 mL/h fluid without sodium. Add electrolytes.");
             }
         }
 

@@ -69,7 +69,7 @@ public final class MetricsWrite {
         for (Activity a : acts) {
             TssResult r = Metrics.computeTss(a.sport,
                     a.movingTime == null ? null : (double) a.movingTime,
-                    a.distance, a.weightedPower, a.avgPower, a.avgHr, th);
+                    a.distance, a.weightedPower, a.avgPower, Metrics.measuredPower(a.hasPowerMeter), a.avgHr, th);
             a.tss = r.tss();
             a.intensityFactor = r.intensityFactor();
             a.tssMethod = r.method();
@@ -93,7 +93,7 @@ public final class MetricsWrite {
         for (Activity a : Activity.<Activity>list("athleteId", aid)) {
             TssResult r = Metrics.computeTss(a.sport,
                     a.movingTime == null ? null : (double) a.movingTime,
-                    a.distance, a.weightedPower, a.avgPower, a.avgHr, th);
+                    a.distance, a.weightedPower, a.avgPower, Metrics.measuredPower(a.hasPowerMeter), a.avgHr, th);
             a.tss = r.tss();
             a.intensityFactor = r.intensityFactor();
             a.tssMethod = r.method();

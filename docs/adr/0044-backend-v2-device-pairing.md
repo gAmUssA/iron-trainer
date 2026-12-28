@@ -1,6 +1,7 @@
 # 0044 — Backend v2: device pairing (native-app token minting) (2026-07-20)
 
 Date: 2026-07-20
+Superseded in part: 0080 changes how `ClaimThrottle` identifies a client
 Epic: iron-trainer-eom4 (Phase 7) · Pattern: ADR 0020 / 0037 (security slice)
 
 ## Context

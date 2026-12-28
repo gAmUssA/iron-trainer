@@ -35,7 +35,7 @@ problem, and they will not think about either until something is already lost.
       HEALTHY — a health check alone would have passed it. Only the row-count
       assertion caught it: `row count changed across the upgrade: 1 -> 0`, exit 1.
       That is the whole argument for asserting on data rather than on liveness.
-- [ ] Document where the data actually lives (named volume) and that
+- [x] Document where the data actually lives (named volume) and that
       `docker compose down -v` destroys it — the `-v` flag is a foot-gun
 - [ ] Decide the retention/pruning story for a local install (the SaaS prunes old
       activities; a self-hoster probably wants to keep everything)

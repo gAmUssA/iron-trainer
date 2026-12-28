@@ -86,7 +86,7 @@ public class AppleAuth {
         } catch (WebApplicationException e) {
             throw e;
         } catch (com.nimbusds.jose.KeySourceException e) {
-            throw new WebApplicationException("Apple key service unavailable — try again.", 503);
+            throw new WebApplicationException("Apple key service unavailable. Try again.", 503);
         } catch (Exception e) {
             throw new WebApplicationException("Invalid Apple identity token.", 401);
         }

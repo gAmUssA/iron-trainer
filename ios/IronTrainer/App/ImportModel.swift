@@ -20,6 +20,14 @@ final class ImportModel: ObservableObject {
     /// rather than take over the screen with an error.
     @Published private(set) var autoLoadNotice: String?
 
+    /// Set when a refresh failed and the plan on screen is the saved copy.
+    @Published private(set) var staleNotice: String?
+    @Published private(set) var isRefreshing = false
+
+    /// The latest readiness answer, starting with the one saved for the widgets.
+    /// It can be for an earlier day: show it only when `isCall(for:)` today.
+    @Published private(set) var readiness = SharedStore.read()?.readiness
+
     /// The most recently loaded workout, kept so a failed schedule can return to
     /// the preview (to change the date) instead of dead-ending.
     private(set) var lastWorkout: ItwWorkout?
@@ -56,8 +64,11 @@ final class ImportModel: ObservableObject {
     /// launch can't resurrect workouts that no longer exist — the mirror of
     /// `adopt`, minus the screen state, which each caller reports differently.
     private func discardPlan() {
-        writeGen += 1                     // strand an in-flight readiness write
+        shownRequest = readinessRequests   // strand every readiness request in flight
+        savedRequest = readinessRequests
+        readiness = nil
         lastPlan = nil
+        staleNotice = nil
         PlanCache.clear()
         SharedStore.clear()
         WidgetCenter.shared.reloadAllTimelines()
@@ -71,6 +82,7 @@ final class ImportModel: ObservableObject {
         lastPlan = plan
         state = .loadedPlan(plan)
         autoLoadNotice = nil
+        staleNotice = nil
         PlanCache.write(plan)
         // Feed the widgets: precomputed 7-day snapshot into the App Group, then
         // ask WidgetKit to rebuild timelines.
@@ -79,6 +91,7 @@ final class ImportModel: ObservableObject {
     }
 
     func importFrom(_ source: WorkoutSource) async {
+        lastWorkout = nil   // a failed import must not offer the previous workout's date
         state = .loading
         do {
             let workout = try await source.load()
@@ -90,13 +103,16 @@ final class ImportModel: ObservableObject {
     }
 
     /// Fetch the whole plan from the backend and show the Today view. The
-    /// USER-INITIATED path (the button / toolbar refresh): it owns the screen,
-    /// so it may show a spinner and report failure as an error state.
+    /// USER-INITIATED path (the button / toolbar refresh). A plan already loaded
+    /// stays on screen, and a failure is reported above it.
     func loadPlan(from source: PlanNetworkSource) async {
         planLoadGen += 1
         let gen = planLoadGen
-        state = .loading
+        lastWorkout = nil
+        state = lastPlan.map(State.loadedPlan) ?? .loading
         autoLoadNotice = nil
+        isRefreshing = true
+        defer { if gen == planLoadGen { isRefreshing = false } }
         do {
             let plan = try await source.loadPlan()
             guard gen == planLoadGen else { return }   // superseded
@@ -105,13 +121,17 @@ final class ImportModel: ObservableObject {
                 // keeping it would restore the deleted workouts on next launch.
                 // Same disposal as the automatic path; only the reporting differs.
                 discardPlan()
-                state = .failed("No plan yet — generate one in the web app first.")
+                state = .failed("No plan yet. Create one in the web app first.")
             } else {
                 adopt(plan, from: source)
             }
         } catch {
             guard gen == planLoadGen else { return }
-            state = .failed(error.localizedDescription)
+            if lastPlan != nil {
+                noteStalePlan(error)
+            } else {
+                state = .failed(error.localizedDescription)
+            }
         }
     }
 
@@ -121,7 +141,7 @@ final class ImportModel: ObservableObject {
     /// Differs from `loadPlan` in the two ways an unrequested action must:
     /// it never replaces the user's own context (see `isAutoReplaceable`), and
     /// it never dead-ends them in a full-screen error. With a cached plan on
-    /// screen a failure stays silent and keeps the plan; with nothing to show
+    /// screen a failure keeps the plan and says how old it is; with nothing to show
     /// it falls back to the empty state carrying a reason, so the manual
     /// button and the file importer both remain reachable.
     func autoLoadPlan(from source: PlanNetworkSource) async {
@@ -138,17 +158,27 @@ final class ImportModel: ObservableObject {
             if plan.workouts.isEmpty {
                 // Not an error: a signed-in athlete who hasn't generated a plan.
                 discardPlan()
-                autoLoadNotice = "No plan yet — generate one in the web app, then refresh."
+                autoLoadNotice = "No plan yet. Create one in the web app, then refresh."
                 state = .empty
             } else {
                 adopt(plan, from: source)
             }
         } catch {
             guard gen == planLoadGen, isAutoReplaceable else { return }
-            if hadPlan { return }   // keep showing the cached plan, stay quiet
-            autoLoadNotice = "Couldn't reach Iron Trainer — \(error.localizedDescription)"
+            if hadPlan {
+                noteStalePlan(error)
+                return
+            }
+            autoLoadNotice = "Couldn't load your plan. \(error.localizedDescription)"
             state = .empty
         }
+    }
+
+    private func noteStalePlan(_ error: Error) {
+        // Leaving the app cancels the request; that says nothing about the server.
+        guard !Task.isCancelled, (error as? URLError)?.code != .cancelled else { return }
+        let age = PlanCache.savedAt?.formatted(.relative(presentation: .named))
+        staleNotice = "Couldn't refresh. This plan was saved \(age ?? "earlier"). \(error.localizedDescription)"
     }
 
     /// Re-fetch the plan WITHOUT flipping through .loading — used after a
@@ -170,9 +200,11 @@ final class ImportModel: ObservableObject {
         }
     }
 
-    /// Bumped on every snapshot write so a slow readiness fetch from a superseded
-    /// write can't clobber a newer snapshot (overlapping loadPlan + refresh).
-    private var writeGen = 0
+    /// Readiness requests are numbered as they start. An answer is used only if no
+    /// later request has been answered, so one from before a health sync can't undo the one after it.
+    private var readinessRequests = 0
+    private var shownRequest = 0
+    private var savedRequest = 0
 
     /// Write the widget snapshot: the plan first (so a readiness-fetch failure
     /// never costs us the plan data), then re-write with today's readiness glance
@@ -180,42 +212,68 @@ final class ImportModel: ObservableObject {
     /// failed fetch keeps yesterday's call rather than blanking the widget. Each
     /// write reloads the timelines.
     private func writeWidgetSnapshot(_ plan: TrainingPlan, source: PlanNetworkSource) {
-        writeGen += 1
-        let gen = writeGen
         let carried = SharedStore.read()?.readiness
         SharedStore.write(WidgetSnapshot.build(from: plan, readiness: carried))
         WidgetCenter.shared.reloadAllTimelines()
-        Task {
-            guard let readiness = await source.readinessSnapshot() else { return }
-            // A newer write superseded us — don't clobber its snapshot.
-            guard writeGen == gen else { return }
-            SharedStore.write(WidgetSnapshot.build(from: plan, readiness: readiness))
-            WidgetCenter.shared.reloadAllTimelines()
-        }
+        Task { await refreshReadiness(from: source) }
     }
 
-    /// Return to the plan list (e.g. after scheduling one workout).
-    func backToPlan() {
-        if let p = lastPlan { state = .loadedPlan(p) }
+    /// Fetch today's call for the banner only: one request, so it isn't held up by
+    /// the extra numbers the widgets need. A failure keeps the call on screen.
+    func refreshReadinessCall(from source: PlanNetworkSource, now: Date = .now) async {
+        let (request, day) = startReadinessRequest(now: now)
+        guard let fresh = await source.readinessToday()?.glance(day: day) else { return }
+        show(fresh, from: request)
+    }
+
+    /// Fetch today's readiness for the banner and the widgets. A failure keeps
+    /// both as they are. Returns whether all three answers behind them arrived.
+    @discardableResult
+    func refreshReadiness(from source: PlanNetworkSource, now: Date = .now) async -> Bool {
+        let (request, day) = startReadinessRequest(now: now)
+        guard let (fresh, isComplete) = await source.readinessSnapshot(day: day) else { return false }
+        show(fresh, from: request)
+        guard request > savedRequest, let plan = lastPlan else { return isComplete }
+        savedRequest = request
+        guard SharedStore.read()?.readiness != fresh else { return isComplete }   // spare the widget reload budget
+        SharedStore.write(WidgetSnapshot.build(from: plan, readiness: fresh))
+        WidgetCenter.shared.reloadAllTimelines()
+        return isComplete
+    }
+
+    private func startReadinessRequest(now: Date) -> (request: Int, day: String) {
+        let day = TodayView.isoDay(now)
+        // Publishing the change also takes yesterday's call off a screen left open past midnight.
+        if let shown = readiness, !shown.isCall(for: day) { readiness = nil }
+        readinessRequests += 1
+        return (readinessRequests, day)
+    }
+
+    private func show(_ fresh: WidgetSnapshot.Readiness, from request: Int) {
+        guard request > shownRequest else { return }
+        shownRequest = request
+        readiness = fresh
     }
 
     /// Schedule every workout whose planned date is within the ±7-day window, up to
     /// WorkoutKit's 15-scheduled cap. Reports how many were scheduled / skipped.
     func scheduleAllWithinWindow(_ workouts: [ItwWorkout]) async {
+        lastWorkout = nil
         let inWindow = workouts.filter {
             guard let d = $0.plannedDate else { return false }
             return WorkoutScheduling.window.contains(Calendar.current.startOfDay(for: d))
         }
         let batch = Array(inWindow.prefix(15))
         var ok = 0
+        var failure: Error?
         for w in batch {
             do {
                 try await WorkoutScheduling.schedule(w, on: WorkoutScheduling.defaultDate(for: w))
                 ok += 1
-            } catch { /* skip individual failures, keep going */ }
+            } catch { failure = error }   // keep going, report below if none worked
         }
         if ok == 0 {
-            state = .failed("No workouts fall within the next 7 days to schedule.")
+            state = .failed(failure?.localizedDescription ?? "No workouts fall within the next 7 days to schedule.")
         } else {
             let capped = inWindow.count > 15 ? " (15 max at a time)" : ""
             state = .scheduled("Scheduled \(ok) workout\(ok == 1 ? "" : "s") to your Apple Watch\(capped). Open the Workout app to start them.")
@@ -239,8 +297,9 @@ final class ImportModel: ObservableObject {
         if let w = lastWorkout { state = .loaded(w) }
     }
 
+    /// Back to the plan if there is one, else the empty screen.
     func reset() {
-        state = .empty
+        state = lastPlan.map(State.loadedPlan) ?? .empty
         autoLoadNotice = nil
     }
 
@@ -250,7 +309,7 @@ final class ImportModel: ObservableObject {
     /// already queued with the OS. Called on sign-out AND on re-pair (a new
     /// pairing is a new athlete even when the server URL is unchanged).
     ///
-    /// Both generation counters are bumped so a plan fetch or a readiness write
+    /// The request counters are advanced so a plan fetch or a readiness request
     /// still in flight against the OLD session can't repopulate anything after
     /// this returns.
     func forgetPlan() {

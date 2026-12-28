@@ -173,7 +173,7 @@ class WhoopArchiveTest {
         Path zip = zipWith("activities.csv", "Activity ID\n123\n");
         IllegalArgumentException e =
                 assertThrows(IllegalArgumentException.class, () -> WhoopArchive.parse(zip));
-        assertEquals("No physiological_cycles.csv found — is this a WHOOP data export ZIP?", e.getMessage());
+        assertEquals("No physiological_cycles.csv found. Is this a WHOOP data export ZIP?", e.getMessage());
     }
 
     @Test

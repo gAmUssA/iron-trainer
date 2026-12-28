@@ -1,4 +1,3 @@
-import { Line, LineChart, ResponsiveContainer, YAxis } from "recharts";
 import type { RecoveryDay } from "../api";
 
 /** Sleep, HRV, resting HR from the athlete's own phone (Health Auto Export):
@@ -22,7 +21,7 @@ export function RecoveryCard({ days }: { days: RecoveryDay[] }) {
         ? `deep ${latest.deep_h?.toFixed(1) ?? "–"}h · REM ${latest.rem_h?.toFixed(1) ?? "–"}h`
         : null,
       goodWhenUp: true,
-      color: "#38bdf8",
+      color: "var(--swim)",
     },
     {
       label: "HRV",
@@ -32,7 +31,7 @@ export function RecoveryCard({ days }: { days: RecoveryDay[] }) {
       fmt: (v: number) => v.toFixed(0),
       sub: null,
       goodWhenUp: true,
-      color: "#4ade80",
+      color: "var(--ok)",
     },
     {
       label: "Resting HR",
@@ -42,7 +41,7 @@ export function RecoveryCard({ days }: { days: RecoveryDay[] }) {
       fmt: (v: number) => v.toFixed(0),
       sub: null,
       goodWhenUp: false,
-      color: "#ffb454",
+      color: "var(--bike)",
     },
   ];
 
@@ -50,9 +49,9 @@ export function RecoveryCard({ days }: { days: RecoveryDay[] }) {
     <div className="card">
       <div className="chart-head">
         <div>
-          <div className="card-title">Recovery</div>
+          <h2 className="card-title">Recovery</h2>
           <div className="card-sub">
-            From your phone via Health Auto Export — feeds the readiness call
+            From your phone (Health Auto Export). Feeds the readiness call.
           </div>
         </div>
         <div className="card-sub">last push {latest.date}</div>
@@ -90,13 +89,7 @@ export function RecoveryCard({ days }: { days: RecoveryDay[] }) {
               )}
               {points.length >= 3 && (
                 <div className="spark">
-                  <ResponsiveContainer width="100%" height={34}>
-                    <LineChart data={points} margin={{ top: 4, right: 2, left: 2, bottom: 2 }}>
-                      <YAxis hide domain={["dataMin", "dataMax"]} />
-                      <Line dataKey="v" stroke={t.color} strokeWidth={1.6}
-                        dot={false} isAnimationActive={false} />
-                    </LineChart>
-                  </ResponsiveContainer>
+                  <Sparkline values={points.map((p) => p.v)} color={t.color} />
                 </div>
               )}
             </div>
@@ -104,5 +97,25 @@ export function RecoveryCard({ days }: { days: RecoveryDay[] }) {
         })}
       </div>
     </div>
+  );
+}
+
+const SPARK_H = 34, SPARK_TOP = 4, SPARK_BOTTOM = 2;
+
+/** Min-to-max line across the full width. Plain SVG, so Today needs no chart
+ * library; the stroke keeps its width while the viewBox stretches. */
+function Sparkline({ values, color }: { values: number[]; color: string }) {
+  const min = Math.min(...values), max = Math.max(...values);
+  const plot = SPARK_H - SPARK_TOP - SPARK_BOTTOM;
+  const pts = values.map((v, i) => {
+    const x = (i / (values.length - 1)) * 100;
+    const y = max === min ? SPARK_TOP + plot / 2 : SPARK_TOP + (1 - (v - min) / (max - min)) * plot;
+    return `${x},${y}`;
+  });
+  return (
+    <svg className="spark-line" viewBox={`0 0 100 ${SPARK_H}`} preserveAspectRatio="none" aria-hidden>
+      <polyline points={pts.join(" ")} fill="none" stroke={color} strokeWidth={1.6}
+        vectorEffect="non-scaling-stroke" />
+    </svg>
   );
 }

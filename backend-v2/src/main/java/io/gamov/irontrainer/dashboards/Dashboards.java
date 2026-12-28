@@ -1,6 +1,7 @@
 package io.gamov.irontrainer.dashboards;
 
 import io.gamov.irontrainer.activity.Activity;
+import io.gamov.irontrainer.metrics.Metrics;
 import io.gamov.irontrainer.util.Iso;
 import io.gamov.irontrainer.util.Params;
 import io.gamov.irontrainer.util.Py;
@@ -19,14 +20,17 @@ public final class Dashboards {
 
     private Dashboards() {}
 
+    /** The activity fields weekly_volume reads, in the order WeeklyResource selects them. */
+    public record WeeklyRow(String startDate, String sport, Integer movingTime, Double distance, Double tss) {}
+
     /** weekly_volume: actual volume per ISO week (Monday start), by sport, with
      * per-sport and total hours/distance_km/tss rounded to 1dp. Mirrors the
      * FastAPI quirk that totals sum the ALREADY-ROUNDED per-sport values. */
-    public static List<Map<String, Object>> weeklyVolume(List<Activity> activities, int weeks) {
+    public static List<Map<String, Object>> weeklyVolume(List<WeeklyRow> activities, int weeks) {
         // week_start → sport → [hours, distance_km, tss] (raw accumulators).
         // TreeMap keeps weeks in ascending date order (matches `sorted(buckets)`).
         Map<LocalDate, Map<String, double[]>> buckets = new TreeMap<>();
-        for (Activity a : activities) {
+        for (WeeklyRow a : activities) {
             LocalDate d = day(a.startDate);
             if (d == null) {
                 continue;
@@ -96,7 +100,7 @@ public final class Dashboards {
             String iso = d.toString();
             if ("Bike".equals(sport)) {
                 Double power = Py.truthy(a.weightedPower) ? a.weightedPower : a.avgPower;
-                if (Py.truthy(power)) {
+                if (Py.truthy(power) && Metrics.measuredPower(a.hasPowerMeter)) {
                     Map<String, Object> p = new LinkedHashMap<>();
                     p.put("date", iso);
                     p.put("power", Py.round(power, 0));

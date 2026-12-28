@@ -5,7 +5,7 @@ status: completed
 type: bug
 priority: high
 created_at: 2026-08-21T14:22:18Z
-updated_at: 2026-08-25T18:40:22Z
+updated_at: 2026-12-24T05:21:51Z
 ---
 
 `docs/deploy.md` section 2 contradicts the code, in the direction that causes a
@@ -59,24 +59,9 @@ simply stale — it predates whatever change removed the profile scoping.
       recorded as done rather than re-run
 - [x] Say what to actually do instead: add the migration, deploy, watch the boot
       log, and verify per the deploy-health note
-- [x] Secondary: `.env.example` still lists Python/FastAPI-era vars
+- Moved to its own follow-up bean: `.env.example` still lists Python/FastAPI-era vars
       that nothing reads. Confusing rather than dangerous — clean up in the same pass
 
 ## Summary of Changes
 
-deploy.md section 2 rewritten in #131. It said migrations were manual in prod; they are
-automatic — `quarkus.flyway.migrate-at-start=true` carries no profile prefix. Following
-the old text actively broke a deploy: manual DDL succeeds, Flyway then finds no history
-row, fails with *relation already exists*, boot fails, and Railway keeps serving the OLD
-image — green CI, stale code.
-
-Copilot then caught that the verification step I wrote was itself unsound: it said
-absence of the `Migrating schema` line means "already applied", which equally means
-Flyway never started or logs were unavailable. Now requires positive evidence — the
-migration line, or `Schema is up to date` plus a matching `Current version`.
-
-`.env.example` rewritten today (2026-08-25). It still described the FastAPI app: port
-8000, `DATA_DIR`/SQLite, a SQLAlchemy `DATABASE_URL`. Replaced with the vars backend-v2
-actually reads (verified against application.properties), the WHOOP block that never
-existed, and a note that dev/test need no DB config at all because Dev Services provides
-one.
+Validated 2026-12-24. deploy.md section 2 was rewritten in #131: migrations run on every boot, why V1 and V2 are baselined, and how to check the boot log. The secondary `.env.example` cleanup moved to a follow-up bean.

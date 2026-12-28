@@ -3,12 +3,16 @@ package io.gamov.irontrainer.whoop;
 import dev.langchain4j.service.SystemMessage;
 import dev.langchain4j.service.UserMessage;
 import io.quarkiverse.langchain4j.RegisterAiService;
+import jakarta.enterprise.context.ApplicationScoped;
 
 /** LangChain4j AI service for the staged WHOOP analysis (Steve Tan method).
  * Every number it needs is precomputed server-side (WhoopInsights) — the model
  * interprets and ranks; it is told not to invent statistics. Returns plain
  * text (the web UI renders it pre-wrapped, no markdown pipeline). */
-@RegisterAiService
+// Not the default request scope: these calls also run in background jobs.
+@ApplicationScoped
+// Each prompt is complete on its own, so no chat history is kept or sent.
+@RegisterAiService(chatMemoryProviderSupplier = RegisterAiService.NoChatMemoryProviderSupplier.class)
 public interface WhoopAi {
 
     @SystemMessage("""

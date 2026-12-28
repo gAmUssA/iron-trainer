@@ -7,15 +7,15 @@
     <packaging>quarkus</packaging>
 
     <properties>
-        <compiler-plugin.version>3.15.0</compiler-plugin.version>
+        <compiler-plugin.version>3.16.0</compiler-plugin.version>
         <maven.compiler.release>21</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <quarkus.platform.artifact-id>quarkus-bom</quarkus.platform.artifact-id>
         <quarkus.platform.group-id>io.quarkus.platform</quarkus.platform.group-id>
-        <quarkus.platform.version>3.37.3</quarkus.platform.version>
+        <quarkus.platform.version>3.40.2.1</quarkus.platform.version>
         <skipITs>true</skipITs>
-        <surefire-plugin.version>3.5.6</surefire-plugin.version>
+        <surefire-plugin.version>3.7.0</surefire-plugin.version>
     </properties>
 
     <dependencyManagement>
@@ -43,7 +43,7 @@
         <dependency>
             <groupId>com.nimbusds</groupId>
             <artifactId>nimbus-jose-jwt</artifactId>
-            <version>9.40</version>
+            <version>10.11.1</version>
         </dependency>
         <!-- nimbus-jose-jwt references Google Tink classes (XChaCha20Poly1305, etc.)
              for algorithms we don't use (we only verify Apple's RS256 tokens). On the
@@ -51,7 +51,7 @@
              analyses them and fails the build (ClassNotFoundException) on Mandrel
              versions that treat an incomplete classpath as a hard error — which is
              what Railway's builder image hit. Declaring the exact Tink version nimbus
-             9.40 expects makes the classes resolvable so the native build succeeds. -->
+             10.11.1 expects makes the classes resolvable so the native build succeeds. -->
         <!-- Cron scheduling for the daily WHOOP catch-up (bean 4a6s). -->
         <dependency>
             <groupId>io.quarkus</groupId>
@@ -60,7 +60,7 @@
         <dependency>
             <groupId>com.google.crypto.tink</groupId>
             <artifactId>tink</artifactId>
-            <version>1.13.0</version>
+            <version>1.23.0</version>
         </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>
@@ -91,18 +91,18 @@
             <artifactId>quarkus-arc</artifactId>
         </dependency>
         <!-- BootUI developer console (https://www.julien-dubois.com/boot-ui) — a
-             richer dev/test-mode UI alongside Quarkus Dev UI. Targets Quarkus 3.37.x.
+             richer dev/test-mode UI alongside Quarkus Dev UI. 1.21.x targets Quarkus 3.40.x.
              Wires up only in dev/test launch modes and stays dark in production, so it
              is safe on the classpath: http://localhost:8080/bootui in `quarkus:dev`. -->
         <dependency>
             <groupId>com.julien-dubois.bootui</groupId>
             <artifactId>bootui-quarkus</artifactId>
-            <version>1.12.0</version>
+            <version>1.21.0</version>
         </dependency>
         <dependency>
             <groupId>com.garmin</groupId>
             <artifactId>fit</artifactId>
-            <version>21.205.0</version>
+            <version>21.223.0</version>
         </dependency>
         <dependency>
             <groupId>io.quarkiverse.langchain4j</groupId>
@@ -119,13 +119,13 @@
         </dependency>
         <dependency>
             <groupId>io.quarkus</groupId>
-            <artifactId>quarkus-junit5-mockito</artifactId>
+            <artifactId>quarkus-junit-mockito</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.awaitility</groupId>
             <artifactId>awaitility</artifactId>
-            <version>4.2.2</version>
+            <version>4.4.1</version>
             <scope>test</scope>
         </dependency>
         <dependency>
@@ -136,7 +136,7 @@
         <dependency>
             <groupId>org.wiremock</groupId>
             <artifactId>wiremock</artifactId>
-            <version>3.9.2</version>
+            <version>3.13.3</version>
             <scope>test</scope>
         </dependency>
   </dependencies>

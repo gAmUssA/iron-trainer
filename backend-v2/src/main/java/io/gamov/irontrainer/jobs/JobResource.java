@@ -18,7 +18,8 @@ public class JobResource {
 
     /** Terminal statuses for the "last called" summary. */
     private static final List<String> TERMINAL = List.of("succeeded", "failed");
-    private static final List<String> ACTIVE = List.of("queued", "running");
+    private static final List<String> TERMINAL_OR_ACTIVE =
+            List.of("succeeded", "failed", "queued", "running");
 
     @Inject
     CurrentAthlete current;
@@ -40,29 +41,27 @@ public class JobResource {
         return jobs.jobDict(j);
     }
 
-    /** GET /api/jobs/summary — latest terminal job per kind + currently active
-     * jobs per kind. Mirrors jobs_router.summary. */
+    /** GET /api/jobs/summary — newest terminal job per kind + newest active job
+     * per kind (ADR 0029), each map ordered newest id first. */
     @GET
     @Path("/summary")
     public Map<String, Object> summary() {
         int aid = current.require();
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("latest", newestByKind(aid, TERMINAL, 200));
-        out.put("active", newestByKind(aid, ACTIVE, 0));
-        return out;
-    }
-
-    /** Newest job per kind for the given statuses (one query, newest-first, first
-     * per kind wins). limit>0 caps the scan (matches repo.latest_jobs_by_kind's
-     * limit 200); limit<=0 scans all (active set is tiny). */
-    private Map<String, Object> newestByKind(int aid, List<String> statuses, int limit) {
-        var query = Job.<Job>find(
-                "athleteId = ?1 and status in ?2 order by id desc", aid, statuses);
-        List<Job> rows = limit > 0 ? query.page(0, limit).list() : query.list();
-        Map<String, Object> out = new LinkedHashMap<>();
+        // One statement: max(id) per (kind, terminal-or-active) picks the rows, so
+        // only the returned jobs' result_json is read, not the athlete's history.
+        List<Job> rows = Job.list(
+                "id in (select max(j.id) from Job j where j.athleteId = ?1 and j.status in ?2"
+                        + " group by j.kind, case when j.status in ?3 then 1 else 0 end)"
+                        + " order by id desc",
+                aid, TERMINAL_OR_ACTIVE, TERMINAL);
+        Map<String, Object> latest = new LinkedHashMap<>();
+        Map<String, Object> active = new LinkedHashMap<>();
         for (Job j : rows) {
-            out.putIfAbsent(j.kind, jobs.jobDict(j));
+            (TERMINAL.contains(j.status) ? latest : active).put(j.kind, jobs.jobDict(j));
         }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("latest", latest);
+        out.put("active", active);
         return out;
     }
 }

@@ -32,7 +32,7 @@ class NutritionRegenerateTest {
         given().when().post("/api/nutrition/race-day/regenerate").then()
                 .statusCode(200)
                 .body("llm_used", equalTo(false))
-                .body("adjustments", hasItem("LLM unavailable — showing the deterministic plan."));
+                .body("adjustments", hasItem("LLM unavailable, showing the deterministic plan."));
     }
 
     @Test

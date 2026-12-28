@@ -10,7 +10,6 @@ import io.gamov.irontrainer.plan.PlanTargets;
 import io.gamov.irontrainer.util.PyJson;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import jakarta.inject.Inject;
-import jakarta.transaction.Transactional;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.PUT;
@@ -51,7 +50,6 @@ public class ProfileResource {
     @GET
     @Path("/athlete")
     @Produces(MediaType.APPLICATION_JSON)
-    @Transactional
     public Map<String, Object> getProfile() {
         return profileResponse(Athlete.findById(current.require()));
     }
@@ -305,7 +303,7 @@ public class ProfileResource {
         for (Activity a : acts) {
             TssResult r = Metrics.computeTss(a.sport,
                     a.movingTime == null ? null : a.movingTime.doubleValue(),
-                    a.distance, a.weightedPower, a.avgPower, a.avgHr, th);
+                    a.distance, a.weightedPower, a.avgPower, Metrics.measuredPower(a.hasPowerMeter), a.avgHr, th);
             a.tss = r.tss();
             a.intensityFactor = r.intensityFactor();
             a.tssMethod = r.method();

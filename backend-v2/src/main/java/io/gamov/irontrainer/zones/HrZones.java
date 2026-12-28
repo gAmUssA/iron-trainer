@@ -5,8 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Port of app/zones.py — pure functions, byte-parity with the Python
- * response (band fractions, rounding, max-HR capping, the lo>=1 floor and
+/** Port of app/zones.py — pure functions, (band fractions, rounding, max-HR capping, the lo>=1 floor and
  * lo<=hi clamp for inconsistent thresholds). */
 public final class HrZones {
 
@@ -75,10 +74,14 @@ public final class HrZones {
             return empty;
         }
         List<Map<String, Object>> zones = new ArrayList<>();
-        for (Band b : bands) {
+        for (int i = 0; i < bands.size(); i++) {
+            Band b = bands.get(i);
             // Math.rint = ties-to-even (banker's rounding), so zone bounds round
             // consistently on X.5 inputs.
-            long hi = (long) Math.rint(base * b.hi());
+            // Each zone ends one beat below the next, so no heart rate falls in a gap.
+            long hi = i + 1 < bands.size()
+                    ? (long) Math.rint(base * bands.get(i + 1).lo()) - 1
+                    : (long) Math.rint(base * b.hi());
             if (maxHr != null && maxHr > 0) {
                 hi = Math.min(hi, maxHr);
             }

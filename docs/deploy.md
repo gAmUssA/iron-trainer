@@ -96,12 +96,20 @@ than inferring "already applied" from silence.
    ```
    DATABASE_JDBC_URL=…   DATABASE_USERNAME=…   DATABASE_PASSWORD=…
    SESSION_SECRET=<long random string>
+   TZ=<your timezone, e.g. America/New_York>   # decides when "today" starts; UTC if unset
    STRAVA_CLIENT_ID=…    STRAVA_CLIENT_SECRET=…
    STRAVA_REDIRECT_URI=https://<app>.up.railway.app/api/strava/callback
    ANTHROPIC_API_KEY=…
+   # Optional: ANTHROPIC_BASE_URL (host root, no /v1), ANTHROPIC_MODEL and
+   # ANTHROPIC_SESSION_HEADER, see self-host.md
    ALLOWED_STRAVA_IDS=<comma-separated Strava athlete ids>   # login allowlist
    CORS_ORIGINS=https://<app>.up.railway.app
    ```
+
+   Pairing and admin login limits count attempts per client address. Railway's edge supplies
+   it in `X-Real-IP`, and the app uses that automatically. Elsewhere, set `CLIENT_IP_HEADER`
+   to the header your proxy writes. The startup log names the source in use:
+   `Attempt limits identify clients by …`.
 
 4. Health check path: `/q/health` (also `/api/health`).
 5. Point your **Strava API app** "Authorization Callback Domain" at

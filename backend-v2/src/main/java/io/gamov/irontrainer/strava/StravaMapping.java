@@ -24,7 +24,7 @@ public final class StravaMapping {
         Double avgHr = asDouble(raw.get("average_heartrate"));
         Double maxHr = asDouble(raw.get("max_heartrate"));
         int hasPm = truthy(raw.get("device_watts")) ? 1 : 0;
-        TssResult r = Metrics.computeTss(sport, moving, distance, weighted, avgPower, avgHr, th);
+        TssResult r = Metrics.computeTss(sport, moving, distance, weighted, avgPower, hasPm != 0, avgHr, th);
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("id", raw.get("id"));
@@ -43,6 +43,8 @@ public final class StravaMapping {
         out.put("avg_speed", asDouble(raw.get("average_speed")));
         out.put("elevation_gain", asDouble(raw.get("total_elevation_gain")));
         out.put("has_power_meter", hasPm);
+        out.put("indoor", "VirtualRide".equals(typeKey) || "VirtualRun".equals(typeKey)
+                || truthy(raw.get("trainer")) ? 1 : 0);
         out.put("tss", r.tss());
         out.put("intensity_factor", r.intensityFactor());
         out.put("tss_method", r.method());

@@ -38,13 +38,13 @@ public final class FitnessTests {
 
     /** Protocol defs, same order + content as the Python TESTS list. */
     static final List<Map<String, Object>> CATALOG = List.of(
-        proto("bike-ftp-20", "Bike — 20-min FTP", "Bike",
+        proto("bike-ftp-20", "Bike: 20-min FTP", "Bike",
             List.of("ftp"),
             "After a thorough warm-up, ride 20 minutes all-out at the "
                 + "highest power you can sustain. FTP = 95% of your average power.",
             List.of(input("avg_power_w", "20-min avg power", "W")),
             "Bike"),
-        proto("run-lthr-30", "Run — 30-min LTHR test", "Run",
+        proto("run-lthr-30", "Run: 30-min LTHR test", "Run",
             List.of("threshold_hr", "threshold_pace_run"),
             "Run 30 minutes as a steady, hard time trial. LTHR is your "
                 + "average heart rate over the final 20 minutes; threshold pace "
@@ -54,7 +54,7 @@ public final class FitnessTests {
                 input("time_s", "Duration", "s"),
                 input("avg_hr_last20", "Avg HR (final 20 min)", "bpm")),
             "Run"),
-        proto("swim-css-400-200", "Swim — CSS (400/200)", "Swim",
+        proto("swim-css-400-200", "Swim: CSS (400/200)", "Swim",
             List.of("css_swim"),
             "Swim a maximal 400 m and (after full recovery) a maximal "
                 + "200 m. CSS pace per 100 m = (400 time − 200 time) / 2.",
@@ -171,9 +171,9 @@ public final class FitnessTests {
             dur = 900 + 1800 + 600;
         } else {  // Swim CSS
             steps = List.of(easy(300, "warmup"),
-                    open("400 m time trial — maximal", null, 400),
+                    open("400 m time trial, maximal", null, 400),
                     easy(180, "recovery"),
-                    open("200 m time trial — maximal", null, 200),
+                    open("200 m time trial, maximal", null, 200),
                     easy(200, "cooldown"));
             dur = 300 + 180 + 200;
         }

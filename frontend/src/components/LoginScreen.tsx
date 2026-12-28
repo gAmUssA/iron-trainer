@@ -32,12 +32,12 @@ export function LoginScreen({ status, notice }: { status: AppStatus; notice?: st
               <span className="b2" />
               <span className="b3" />
             </div>
-            <div className="brand-name" style={{ fontSize: 22 }}>Iron Trainer</div>
+            <h1 className="brand-name" style={{ fontSize: 22 }}>Iron Trainer</h1>
           </div>
           <h2 style={{ marginBottom: 8 }}>Sign in</h2>
           <p className="muted" style={{ marginBottom: 22, lineHeight: 1.5 }}>
             AI-adaptive triathlon training. Sign in with Strava to load your activities,
-            or with Apple to start fresh — your data stays private to your account.
+            or with Apple to start fresh. Your data stays private to your account.
           </p>
           {notice && (
             <div className="card error" role="alert" style={{ marginBottom: 18, textAlign: "left" }}>

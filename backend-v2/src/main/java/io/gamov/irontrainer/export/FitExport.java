@@ -66,7 +66,7 @@ public class FitExport {
         m.setIntensity(switch (s.path("type").asText("")) {
             case "warmup" -> Intensity.WARMUP;
             case "cooldown" -> Intensity.COOLDOWN;
-            case "recover", "rest" -> Intensity.REST;
+            case "recover", "recovery", "rest" -> Intensity.REST;
             default -> Intensity.ACTIVE;
         });
         int dur = s.path("duration_s").asInt(0);

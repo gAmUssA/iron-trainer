@@ -1,11 +1,11 @@
 ---
 # iron-trainer-pql8
 title: HealthKitAuthorizer + entitlements + Settings 'Connect Apple Health' card
-status: todo
+status: completed
 type: task
 priority: normal
 created_at: 2026-07-21T15:41:54Z
-updated_at: 2026-07-21T16:01:20Z
+updated_at: 2026-12-24T05:21:38Z
 parent: iron-trainer-yrsz
 ---
 
@@ -24,3 +24,7 @@ Local high-effort review: 2 confirmed cleanup findings (no correctness bugs), bo
 - [0] 'Review Apple Health access' button re-called requestAuthorization() = silent no-op after first ask. Replaced cached hasRequested flag with statusForAuthorizationRequest sheet-gate (needsRequest); once .unnecessary, show 'manage in Health → Sharing' text instead of a dead button. More correct + future-proof (re-arms when v2 adds workout types).
 - [1] NSHealthShareUsageDescription over-claimed 'workout heart rate' (not in readTypes). Trimmed to exactly the 7 requested types, aligned with the Settings footer.
 Rebuild: BUILD SUCCEEDED.
+
+## Summary of Changes
+
+Validated 2026-12-24. The authorizer, entitlements and Settings card are in the app (see the 2026-07-21 sections above). The signed simulator build passes 31 of 31 unit tests on iOS 27.0.

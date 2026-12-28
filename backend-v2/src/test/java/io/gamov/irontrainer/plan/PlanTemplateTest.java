@@ -9,8 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Byte-parity pins for the deterministic engine (template.build_season /
- * expand_week + validator). Values computed from the Python reference. */
+/** Deterministic plan engine: season shape, sessions and safety limits (ADR 0070). */
 class PlanTemplateTest {
 
     @Test
@@ -30,7 +29,7 @@ class PlanTemplateTest {
         assertEquals("taper", weeks.get(n - 1).get("phase"));
         assertEquals("taper", weeks.get(n - 2).get("phase"));
         assertEquals(true, weeks.get(3).get("is_recovery"));
-        // week 1: base, hours = 8.0 (build_index 0 → 8*1.06^0), target_tss = round(8*60,0)=480.0
+        // week 1: base, starts at the target hours
         assertEquals("base", weeks.get(0).get("phase"));
         assertEquals(8.0, ((Number) weeks.get(0).get("target_hours")).doubleValue(), 1e-9);
         assertEquals(480.0, ((Number) weeks.get(0).get("target_tss")).doubleValue(), 1e-9);
@@ -45,18 +44,20 @@ class PlanTemplateTest {
         Map<String, Object> profile = Map.of(
                 "ftp", 250.0, "threshold_hr", 160, "max_hr", 185, "threshold_pace_run", 300.0, "css_swim", 95.0);
 
-        List<Map<String, Object>> wos = PlanTemplate.expandWeek(week, profile);
+        List<Map<String, Object>> wos = PlanTemplate.expandWeek(week, profile, null);
         assertEquals(6, wos.size());
 
         Map<String, Object> bike = wos.get(1);   // ("Bike", 1, bike_h*0.30, threshold, "Bike intervals")
         assertEquals("Bike", bike.get("sport"));
         assertEquals("threshold", bike.get("intensity"));
         assertEquals(4320, ((Number) bike.get("duration_s")).intValue());   // int(8*0.5*0.30*3600)
-        assertEquals(115.2, ((Number) bike.get("planned_tss")).doubleValue(), 1e-9);
-        assertTrue(((String) bike.get("description")).contains("Z4 · HR 150–158 bpm"), bike.get("description").toString());
+        // 18 min easy at 0.70, 3 x 10 min at 1.00, recoveries and the easy remainder.
+        assertTrue(((Number) bike.get("planned_tss")).doubleValue() < 85, bike.get("planned_tss").toString());
+        assertTrue(((String) bike.get("description")).contains("Z4 · HR 150–159 bpm"), bike.get("description").toString());
 
         List<Map<String, Object>> steps = (List<Map<String, Object>>) bike.get("steps");
-        assertEquals(3, steps.size());
+        assertEquals(600, steps.get(1).get("duration_s"));
+        assertEquals("recovery", steps.get(2).get("type"));
         Map<String, Object> steady = (Map<String, Object>) steps.get(1).get("target");
         assertEquals("power", steady.get("type"));
         assertEquals("W", steady.get("unit"));
@@ -76,7 +77,7 @@ class PlanTemplateTest {
         Map<String, Object> week = Map.of(
                 "week_start", "2026-03-02", "target_hours", 8.0, "is_recovery", false, "phase", "build");
         Map<String, Object> profile = Map.of("css_swim", 95.0);
-        List<Map<String, Object>> wos = PlanTemplate.expandWeek(week, profile);
+        List<Map<String, Object>> wos = PlanTemplate.expandWeek(week, profile, null);
 
         Map<String, Object> swim = wos.stream()
                 .filter(w -> "Swim".equals(w.get("sport")))
@@ -104,7 +105,7 @@ class PlanTemplateTest {
         Map<String, Object> week = Map.of(
                 "week_start", "2026-03-02", "target_hours", 6.0, "is_recovery", false, "phase", "base");
         Map<String, Object> profile = Map.of("threshold_hr", 160, "max_hr", 185);
-        List<Map<String, Object>> wos = PlanTemplate.expandWeek(week, profile);
+        List<Map<String, Object>> wos = PlanTemplate.expandWeek(week, profile, null);
         Map<String, Object> run = wos.get(2);   // Run quality
         assertEquals("Run", run.get("sport"));
         assertEquals(null, run.get("distance_m"));   // no pace → no estimate
@@ -137,5 +138,107 @@ class PlanTemplateTest {
         assertTrue(r.notes().stream().anyMatch(x -> x.contains("Week 2: ramp capped to 8.8h (was 12.0h, +10% max).")),
                 r.notes().toString());
         assertFalse(r.notes().isEmpty());
+    }
+
+    private static final Map<String, Object> PROFILE = Map.of(
+            "ftp", 250.0, "threshold_hr", 160, "max_hr", 185, "threshold_pace_run", 300.0, "css_swim", 95.0);
+
+    private static Map<String, Object> week(double hours, String phase) {
+        return Map.of("week_start", "2027-06-14", "target_hours", hours, "is_recovery", false, "phase", phase);
+    }
+
+    private static double sum(List<Map<String, Object>> rows, String key) {
+        return rows.stream().mapToDouble(r -> ((Number) r.get(key)).doubleValue()).sum();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> steps(Map<String, Object> workout) {
+        return (List<Map<String, Object>>) workout.get("steps");
+    }
+
+    @Test
+    void nothingIsScheduledOnOrAfterRaceDay() {
+        // Sunday, Saturday and Wednesday races, all inside the week of 14 June.
+        for (String race : List.of("2027-06-20", "2027-06-19", "2027-06-16")) {
+            LocalDate raceDate = LocalDate.parse(race);
+            List<Map<String, Object>> workouts = PlanTemplate.expandWeek(week(6, "taper"), PROFILE, raceDate);
+            assertFalse(workouts.isEmpty(), race);
+            for (Map<String, Object> w : workouts) {
+                LocalDate date = LocalDate.parse((String) w.get("date"));
+                assertTrue(date.isBefore(raceDate), w.toString());
+                assertTrue(((Number) w.get("duration_s")).intValue() <= 3600, w.toString());
+                if (!date.isBefore(raceDate.minusDays(2))) {
+                    assertTrue(((Number) w.get("duration_s")).intValue() <= 1800, w.toString());
+                    assertEquals("endurance", w.get("intensity"));
+                }
+            }
+        }
+    }
+
+    @Test
+    void weekendBeforeAMondayRaceIsShort() {
+        List<Map<String, Object>> workouts =
+                PlanTemplate.expandWeek(week(6, "taper"), PROFILE, LocalDate.parse("2027-06-21"));
+        assertEquals(6, workouts.size());
+        assertTrue(((Number) workouts.get(4).get("duration_s")).intValue() <= 1800);
+        assertTrue(((Number) workouts.get(5).get("duration_s")).intValue() <= 1800);
+    }
+
+    @Test
+    void hardSessionsAreRepeatsWithinALimit() {
+        for (String phase : List.of("base", "build")) {
+            for (double hours : new double[] {4, 8, 16}) {
+                for (Map<String, Object> w : PlanTemplate.expandWeek(week(hours, phase), PROFILE, null)) {
+                    double hard = steps(w).stream()
+                            .filter(s -> s.get("type").equals("steady"))
+                            .mapToDouble(s -> ((Number) s.get("duration_s")).doubleValue()).max().orElse(0);
+                    if (w.get("title").equals("Bike intervals") || w.get("title").equals("Run quality session")) {
+                        long reps = steps(w).stream().filter(s -> s.get("type").equals("recovery")).count();
+                        assertTrue(reps * 600 <= 3600, w.toString());
+                    }
+                    assertEquals(((Number) w.get("duration_s")).doubleValue(), sum(steps(w), "duration_s"), 1e-9,
+                            "steps must fill the session: " + w.get("title"));
+                    assertTrue(hard > 0);
+                }
+            }
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void longSeasonPeaksAtTheCeilingNotDouble() {
+        Map<String, Object> season = PlanTemplate.buildSeason(
+                LocalDate.parse("2026-12-24"), LocalDate.parse("2027-06-20"), 8.0);
+        List<Map<String, Object>> weeks =
+                (List<Map<String, Object>>) PlanValidator.validateSeason(season).season().get("weeks");
+        double peak = weeks.stream().mapToDouble(w -> ((Number) w.get("target_hours")).doubleValue()).max().orElseThrow();
+        assertEquals(10.0, peak, 0.1);
+        for (Map<String, Object> w : weeks) {
+            assertEquals(((Number) w.get("target_hours")).doubleValue() * 60,
+                    ((Number) w.get("target_tss")).doubleValue(), 0.5);
+        }
+    }
+
+    @Test
+    void aNearRaceGetsOnlyTheWeeksThatExist() {
+        Map<String, Object> season = PlanTemplate.buildSeason(
+                LocalDate.parse("2027-06-14"), LocalDate.parse("2027-06-20"), 8.0);
+        assertEquals(1, ((List<?>) season.get("weeks")).size());
+    }
+
+    @Test
+    void cappedSessionStaysConsistentAndWeekTotalsMatch() {
+        List<Map<String, Object>> raw = PlanTemplate.expandWeek(week(16, "build"), PROFILE, null);
+        List<Map<String, Object>> capped = PlanValidator.capWeekWorkouts(raw).workouts();
+        Map<String, Object> ride = capped.get(4);
+        assertEquals(4 * 3600, ride.get("duration_s"));
+        assertEquals(4 * 3600, sum(steps(ride), "duration_s"), 3);
+        assertTrue(((Number) ride.get("planned_tss")).doubleValue()
+                < ((Number) raw.get(4).get("planned_tss")).doubleValue());
+
+        Map<String, Object> totals = new java.util.LinkedHashMap<>(week(16, "build"));
+        PlanValidator.setTotals(totals, capped);
+        assertEquals(sum(capped, "duration_s") / 3600, ((Number) totals.get("target_hours")).doubleValue(), 0.051);
+        assertEquals(sum(capped, "planned_tss"), ((Number) totals.get("target_tss")).doubleValue(), 0.51);
     }
 }

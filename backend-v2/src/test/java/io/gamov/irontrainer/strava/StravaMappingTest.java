@@ -4,6 +4,7 @@ import io.gamov.irontrainer.metrics.Metrics;
 import io.gamov.irontrainer.metrics.Metrics.Thresholds;
 import org.junit.jupiter.api.Test;
 
+import java.util.HashMap;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -53,7 +54,7 @@ class StravaMappingTest {
         Map<String, Object> a = StravaMapping.mapActivity(raw, new Thresholds(null, null, null, null, null), 1);
         assertEquals("Other", a.get("sport"));
         assertEquals("duration", a.get("tss_method"));
-        assertEquals(49.0, a.get("tss"));  // 1h * 0.7^2 * 100
+        assertEquals(25.0, a.get("tss"));  // 1h * 0.7^2 * 100
     }
 
     @Test
@@ -73,5 +74,19 @@ class StravaMappingTest {
         assertEquals(200L, Metrics.normalizedPower(flat, 1.0));
         // Fewer than 30 samples → not enough data.
         assertNull(Metrics.normalizedPower(new ArrayList<>(Collections.nCopies(29, 200.0)), 1.0));
+    }
+
+    @Test
+    void indoorRidesAreMarked() {
+        for (Object[] c : new Object[][] {
+                {"VirtualRide", null, 1}, {"Ride", true, 1}, {"Ride", false, 0}, {"Ride", null, 0}}) {
+            Map<String, Object> raw = new HashMap<>();
+            raw.put("id", 7L);
+            raw.put("type", c[0]);
+            raw.put("moving_time", 3600);
+            raw.put("trainer", c[1]);
+            assertEquals(c[2], StravaMapping.mapActivity(raw,
+                    new Thresholds(null, null, null, null, null), 1).get("indoor"));
+        }
     }
 }

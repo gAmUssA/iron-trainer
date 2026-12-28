@@ -5,8 +5,7 @@ status: todo
 type: task
 priority: high
 created_at: 2026-07-08T17:29:55Z
-updated_at: 2026-07-21T23:54:45Z
-parent: iron-trainer-cgoy
+updated_at: 2026-12-24T05:21:38Z
 ---
 
 The last open item from the 2026-07-06 review (N4). Both plan generation and race-day nutrition (llm.py) send Strava-derived readiness/context to Claude — in tension with Strava API Agreement §5.3. Options analyzed in docs/research/strava-ingestion-and-ai.md:

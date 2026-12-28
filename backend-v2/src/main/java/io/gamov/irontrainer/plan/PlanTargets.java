@@ -1,10 +1,12 @@
 package io.gamov.irontrainer.plan;
 
 import io.gamov.irontrainer.athlete.Athlete;
+import io.gamov.irontrainer.dashboards.Insights;
 import io.gamov.irontrainer.util.PyJson;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,7 +45,7 @@ public class PlanTargets {
             String currentWeekStart = PlanTemplate.mondayOf(today).toString();
             Object parsed = (plan.weeksJson == null || plan.weeksJson.isBlank())
                     ? List.of() : PyJson.loads(plan.weeksJson);
-            int refreshed = 0;
+            List<PlannedWorkout.Week> weeks = new ArrayList<>();
             for (Object o : (List<Object>) parsed) {
                 if (!(o instanceof Map<?, ?> wm)) {
                     continue;
@@ -60,17 +62,17 @@ public class PlanTargets {
                 if (ws.compareTo(currentWeekStart) <= 0) {
                     continue;
                 }
-                List<Map<String, Object>> workouts = PlanTemplate.expandWeek(week, profile);
+                List<Map<String, Object>> workouts = PlanTemplate.expandWeek(week, profile, Insights.day(plan.raceDate));
                 workouts = PlanValidator.capWeekWorkouts(workouts).workouts();
                 PlanResource.applyFueling(workouts, bw, gc, sr);
                 String weekEnd = LocalDate.parse(ws).plusDays(6).toString();
-                PlannedWorkout.replaceWeek(aid, plan.id, ws, weekEnd, workouts);
-                refreshed++;
+                weeks.add(new PlannedWorkout.Week(ws, weekEnd, workouts));
             }
-            if (refreshed > 0) {
-                LOG.infof("Refreshed targets for %d future week(s) from current thresholds.", refreshed);
+            if (!weeks.isEmpty()) {
+                PlannedWorkout.replaceWeeks(aid, plan.id, weeks);
+                LOG.infof("Refreshed targets for %d future week(s) from current thresholds.", weeks.size());
             }
-            return refreshed;
+            return weeks.size();
         });
     }
 }

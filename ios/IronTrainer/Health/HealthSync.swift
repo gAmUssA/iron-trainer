@@ -53,6 +53,7 @@ private extension QuantityMetric {
 struct HealthIngestClient {
     let baseURL: URL
     let bearer: String
+    var session: URLSession = .shared
 
     /// POST the payload; returns the number of days the server actually stored.
     /// The backend answers HTTP 200 `{ok:true, days:0}` when it persists nothing
@@ -66,7 +67,7 @@ struct HealthIngestClient {
         req.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
         req.setValue("native", forHTTPHeaderField: "X-Ingest-Client") // admin ingest-log source tag (bean j05e)
         req.httpBody = try JSONSerialization.data(withJSONObject: Self.payload(records))
-        let (data, resp) = try await URLSession.shared.data(for: req)
+        let (data, resp) = try await session.data(for: req)
         guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw NetworkError.http((resp as? HTTPURLResponse)?.statusCode ?? -1)
         }
@@ -121,6 +122,14 @@ struct HealthIngestClient {
         return f
     }()
 
+    /// Distinct days a payload carries: what the server's `days` should equal when
+    /// everything was stored.
+    static func dayCount(_ payload: [String: Any]) -> Int {
+        let metrics = (payload["data"] as? [String: Any])?["metrics"] as? [[String: Any]] ?? []
+        let points = metrics.flatMap { $0["data"] as? [[String: Any]] ?? [] }
+        return Set(points.compactMap { ($0["date"] ?? $0["sleepEnd"]) as? String }).count
+    }
+
     static func dayString(_ d: Date) -> String { dayFormatter.string(from: d) }
 }
 
@@ -138,7 +147,21 @@ final class NativeHealthSync: ObservableObject {
     /// (like HAE's) make the sync self-healing: a failed/no-op POST, an edit, or a
     /// deletion within the window is corrected on the next sync. The backend upsert
     /// dedupes. Bounds cost — a week of samples is tiny.
-    private let syncWindowDays = 7
+    nonisolated static let syncWindowDays = 7
+
+    /// Cleared on pairing changes, so a new server or account gets a full backfill.
+    /// Renaming the key makes every install send its full history once more: version 2
+    /// repairs nights that earlier builds overwrote with partial ones.
+    nonisolated static let lastFullSyncKey = "healthkit.lastFullSync.v2"
+
+    /// Days to read so a gap since the last fully stored sync is backfilled. Without
+    /// one (new install, new pairing) it reads the longest supported history.
+    nonisolated static func windowDays(lastFullSync: Date?, now: Date) -> Int {
+        let longest = HealthKitReader.historyWindowDays
+        guard let lastFullSync else { return longest }
+        let gap = Calendar.current.dateComponents([.day], from: lastFullSync, to: now).day ?? longest
+        return min(longest, max(0, gap) + syncWindowDays)
+    }
 
     private let store = HKHealthStore()
     private let reader = HealthKitReader()
@@ -147,6 +170,12 @@ final class NativeHealthSync: ObservableObject {
     @Published private(set) var isSyncing = false
     @Published private(set) var lastSync: Date?
     @Published private(set) var lastError: String?
+
+    /// Runs after a sync that stored something new, with the session that stored it.
+    /// Returns whether every answer arrived; if not, the next sync runs it again.
+    var onStored: ((PlanNetworkSource) async -> Bool)?
+
+    let upload = HealthUpload()
 
     private init() {}
 
@@ -179,31 +208,65 @@ final class NativeHealthSync: ObservableObject {
         }
     }
 
-    /// Read the recent window fully → assemble → POST. Idempotent and self-healing:
+    /// Read the window since the last full sync → assemble → POST. Idempotent and self-healing:
     /// no anchors are advanced, so nothing is ever consumed-past-unsent. A 2xx that
     /// stored 0 days (revoked bearer) is treated as a failure, not success, and the
     /// next sync retries the same window.
     func sync() async {
         guard !isSyncing, let baseURL, let bearer else { return }
+        // Outside storeWindow, so a slow answer here can't block the next sync.
+        // A re-pair during the POST must not fetch the old account's readiness.
+        let source = PlanNetworkSource(baseURL: baseURL, bearer: bearer)
+        if await storeWindow(to: source), self.bearer == bearer, let onStored {
+            await upload.refreshIfChanged(from: source, onStored)
+        }
+    }
+
+    /// A new session starts with a full backfill and a readiness refresh.
+    func forgetSession() {
+        UserDefaults.standard.removeObject(forKey: Self.lastFullSyncKey)
+        upload.forget()
+    }
+
+    /// Returns whether the server stored anything.
+    private func storeWindow(to source: PlanNetworkSource) async -> Bool {
         isSyncing = true
         defer { isSyncing = false }
         do {
-            let (quantities, sleep) = try await reader.recentSamples(days: syncWindowDays)
-            let records = NightAssembler.assemble(sleep: sleep, quantities: quantities)
-            guard !records.isEmpty else {   // nothing to send — not an error
+            let started = Date()
+            let lastFullSync = UserDefaults.standard.object(forKey: Self.lastFullSyncKey) as? Date
+            let days = Self.windowDays(lastFullSync: lastFullSync, now: started)
+            let window = SyncWindow(days: days, now: started)
+            let (quantities, sleep) = try await reader.recentSamples(in: window)
+            let records = window.records(sleep: sleep, quantities: quantities)
+            // Nothing to send is not an error, but it is not a full sync either: denied
+            // read access looks exactly like this.
+            guard !records.isEmpty else {
                 lastSync = Date()
                 lastError = nil
-                return
+                return false
             }
-            let stored = try await HealthIngestClient(baseURL: baseURL, bearer: bearer).post(records)
+            let (stored, isComplete) = try await upload.post(records, to: source)
             if stored == 0 {
-                lastError = "Server stored no data — your sign-in may have expired."
+                lastError = "The server saved no data. Your sign-in may have expired, so pair again."
+                return false
             } else {
                 lastSync = Date()
                 lastError = nil
+                // A re-pair during the POST must not mark the new account as synced.
+                if isComplete, self.bearer == source.bearer {
+                    UserDefaults.standard.set(started, forKey: Self.lastFullSyncKey)
+                }
+                return true
             }
         } catch {
-            lastError = error.localizedDescription
+            lastError = Self.message(for: error)
+            return false
         }
+    }
+
+    /// Nil before the user has connected Apple Health: that is not a sync failure.
+    nonisolated static func message(for error: Error) -> String? {
+        (error as? HKError)?.code == .errorAuthorizationNotDetermined ? nil : error.localizedDescription
     }
 }

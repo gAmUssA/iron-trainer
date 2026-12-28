@@ -3,12 +3,17 @@ package io.gamov.irontrainer.app;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.is;
 
+import io.gamov.irontrainer.DbWork;
 import io.gamov.irontrainer.athlete.Athlete;
+import io.gamov.irontrainer.auth.BearerAuthFilter;
+import io.gamov.irontrainer.auth.DeviceToken;
+import io.gamov.irontrainer.readiness.DailyRecovery;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -82,5 +87,57 @@ class HealthEndpointTest {
                 .body("ok", is(false))
                 .body("error", is("invalid JSON"))
                 .body("days", is(0));
+    }
+
+    @Test
+    void recoveryReadsWithoutATransaction() {
+        String token = "health-recovery-read-token";
+        int aid = QuarkusTransaction.requiringNew().call(() -> {
+            Athlete a = new Athlete();
+            a.name = "Recovery Reader";
+            a.persist();
+            DeviceToken t = new DeviceToken();
+            t.athleteId = a.id;
+            t.name = "d";
+            t.tokenHash = BearerAuthFilter.sha256(token);
+            t.persist();
+            for (String date : new String[] {"2025-02-01", "2025-02-02"}) {
+                DailyRecovery r = new DailyRecovery();
+                r.athleteId = a.id;
+                r.date = date;
+                r.updatedAt = date + "T06:00:00+00:00";
+                r.sleepH = 7.5;
+                r.hrvMs = 61.0;
+                r.rhrBpm = 47.0;
+                r.source = "com.whoop.app";
+                r.persist();
+            }
+            return a.id;
+        });
+        try {
+            AtomicReference<String> body = new AtomicReference<>();
+            DbWork work = DbWork.of(() -> body.set(
+                    given().header("Authorization", "Bearer " + token)
+                            .when().get("/api/health/recovery?days=1")
+                            .then().statusCode(200).extract().asString()));
+
+            org.junit.jupiter.api.Assertions.assertEquals(
+                    "{\"days\":[{\"date\":\"2025-02-02\",\"updated_at\":\"2025-02-02T06:00:00+00:00\","
+                            + "\"sleep_h\":7.5,\"deep_h\":null,\"rem_h\":null,\"awake_h\":null,"
+                            + "\"sleep_start\":null,\"sleep_end\":null,\"hrv_ms\":61.0,\"rhr_bpm\":47.0,"
+                            + "\"weight_kg\":null,\"body_fat_pct\":null,\"bmi\":null,\"vo2max\":null,"
+                            + "\"respiratory_rate\":null,\"wrist_temp_c\":null,\"hr_recovery_bpm\":null,"
+                            + "\"spo2_pct\":null,\"active_energy_kcal\":null,\"exercise_min\":null,"
+                            + "\"step_count\":null,\"cycling_ftp_w\":null,\"source\":\"com.whoop.app\"}]}",
+                    body.get());
+            // The token lookup and the recovery read, with no transaction to end.
+            org.junit.jupiter.api.Assertions.assertEquals(new DbWork(2, 0), work);
+        } finally {
+            QuarkusTransaction.requiringNew().run(() -> {
+                DailyRecovery.delete("athleteId", aid);
+                DeviceToken.delete("athleteId", aid);
+                Athlete.deleteById(aid);
+            });
+        }
     }
 }

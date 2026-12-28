@@ -22,8 +22,11 @@ export function RaceCard({ status, onChanged }: { status: AppStatus; onChanged: 
   const [cDate, setCDate] = useState("");
   const [cDist, setCDist] = useState("70.3");
 
+  const [error, setError] = useState<string | null>(null);
+
   useEffect(() => {
-    api.races().then((r) => setRaces(r.races)).catch(() => setRaces([]));
+    api.races().then((r) => setRaces(r.races))
+      .catch((e) => setError(`Could not load the race list. You can still add a custom race. (${e})`));
   }, []);
 
   const filtered = useMemo(
@@ -39,30 +42,23 @@ export function RaceCard({ status, onChanged }: { status: AppStatus; onChanged: 
     return [...m.entries()].sort();
   }, [filtered]);
 
-  async function pick(raceId: number) {
+  async function save(race: Parameters<typeof api.setRace>[0]) {
     setBusy(true);
+    setError(null);
     try {
-      await api.setRace({ race_id: raceId });
-      onChanged();
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function saveCustom() {
-    if (!cName || !cDate) return;
-    setBusy(true);
-    try {
-      await api.setRace({ name: cName, race_date: cDate, distance: cDist });
+      await api.setRace(race);
       setCustom(false);
       onChanged();
+    } catch (e) {
+      setError(`Could not save the race. Your previous race is unchanged. (${e})`);
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <div className="card" id="tour-race" style={{ marginBottom: 16 }}>
-      <div className="card-title">Race</div>
+    <div className="card" id="tour-race">
+      <h2 className="card-title">Race</h2>
       <div className="card-sub">
         Currently: <b style={{ color: "var(--text)" }}>{status.race.name}</b>
         {status.race.date ? ` · ${shortDate(status.race.date)}` : ""}
@@ -74,12 +70,13 @@ export function RaceCard({ status, onChanged }: { status: AppStatus; onChanged: 
           <button
             key={d}
             className={`btn tiny${distance === d ? " primary" : ""}`}
+            aria-pressed={distance === d}
             onClick={() => setDistance(d)}
           >
             {d === "all" ? "All" : d}
           </button>
         ))}
-        <button className={`btn tiny${custom ? " primary" : ""}`} onClick={() => setCustom((v) => !v)}>
+        <button className={`btn tiny${custom ? " primary" : ""}`} aria-pressed={custom} onClick={() => setCustom((v) => !v)}>
           Custom race
         </button>
       </div>
@@ -96,36 +93,39 @@ export function RaceCard({ status, onChanged }: { status: AppStatus; onChanged: 
           </label>
           <label className="field">
             <span>Distance</span>
-            <select value={cDist} onChange={(e) => setCDist(e.target.value)} className="race-select">
+            <select value={cDist} onChange={(e) => setCDist(e.target.value)}>
               <option value="70.3">70.3</option>
               <option value="140.6">140.6</option>
             </select>
           </label>
           <div style={{ display: "flex", alignItems: "flex-end" }}>
-            <button className="btn primary" onClick={saveCustom} disabled={busy || !cName || !cDate}>
+            <button className="btn primary" onClick={() => save({ name: cName, race_date: cDate, distance: cDist })} disabled={busy || !cName || !cDate}>
               Set custom race
             </button>
           </div>
         </div>
       ) : (
-        <select
-          className="race-select"
+        <label className="field">
+          <span>Choose a race</span>
+          <select
           value=""
           disabled={busy}
-          onChange={(e) => e.target.value && pick(parseInt(e.target.value, 10))}
+          onChange={(e) => e.target.value && save({ race_id: parseInt(e.target.value, 10) })}
         >
           <option value="">Select a race from the IRONMAN catalog…</option>
           {byMonth.map(([month, list]) => (
             <optgroup key={month} label={monthLabel(`${month}-01`)}>
               {list.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {shortDate(r.date)} · {r.name} ({r.distance}){r.country ? ` — ${r.country}` : ""}
+                  {shortDate(r.date)} · {r.name} ({r.distance}){r.country ? `, ${r.country}` : ""}
                 </option>
               ))}
             </optgroup>
           ))}
-        </select>
+          </select>
+        </label>
       )}
+      {error && <p className="error-text" role="alert">{error}</p>}
 
       <p className="muted small" style={{ marginTop: 10 }}>
         Changing the race updates your countdown, cut-offs and projection. Regenerate your plan to

@@ -4,9 +4,15 @@ import io.gamov.irontrainer.activity.Activity;
 import io.gamov.irontrainer.util.Iso;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.NavigableMap;
+import java.util.TreeMap;
+import java.util.function.BiPredicate;
 
 /** Detect duplicate activities — the same workout captured by more than one
  * device. Faithful port of app/dedup.py. Pure logic over Activity rows: cluster
@@ -21,10 +27,11 @@ public final class Dedup {
     private static final String[] BIKE_COMPUTERS =
             {"edge", "elemnt", "wahoo", "bolt", "roam", "karoo", "hammerhead"};
 
-    /** start_date → naive wall-clock (tz stripped, like _start + replace(tzinfo=None)). */
-    private static LocalDateTime start(Activity a) {
-        return Iso.parseDateTime(a.startDate);
-    }
+    /** An activity with its start parsed once: naive wall-clock, tz stripped. */
+    record Timed(Activity activity, LocalDateTime start) {}
+
+    /** Same-sport activities whose start falls in one tolerance-wide window. */
+    private record Slot(String sport, long window) {}
 
     static boolean isAppleWatch(String deviceName) {
         return deviceName != null && !deviceName.isEmpty()
@@ -40,43 +47,64 @@ public final class Dedup {
         return false;
     }
 
-    static boolean sameEvent(Activity a, Activity b) {
-        if (!java.util.Objects.equals(a.sport, b.sport) || "Other".equals(a.sport)) return false;
-        LocalDateTime sa = start(a), sb = start(b);
-        if (sa == null || sb == null) return false;
+    /** Whether two activities of one sport are the same event. */
+    static boolean sameEvent(Timed a, Timed b) {
         // Fractional seconds, matching Python's timedelta.total_seconds().
-        double gap = Math.abs(Duration.between(sa, sb).toNanos()) / 1e9;
+        double gap = Math.abs(Duration.between(a.start(), b.start()).toNanos()) / 1e9;
         if (gap > START_TOLERANCE_S) return false;
-        long da = a.movingTime == null ? 0 : a.movingTime;
-        long db = b.movingTime == null ? 0 : b.movingTime;
+        long da = a.activity().movingTime == null ? 0 : a.activity().movingTime;
+        long db = b.activity().movingTime == null ? 0 : b.activity().movingTime;
         if (da <= 0 || db <= 0) return gap <= 120;  // tight start match fallback
         double ratio = (double) Math.min(da, db) / Math.max(da, db);
         return ratio >= DURATION_RATIO_MIN;
     }
 
-    /** Groups (size ≥ 2) of activities that represent the same event. */
+    /** Groups (size ≥ 2) of activities that represent the same event. An activity
+     * joins the oldest cluster that holds any matching member. */
     public static List<List<Activity>> clusterDuplicates(List<Activity> activities) {
+        return clusterDuplicates(activities, Dedup::sameEvent);
+    }
+
+    /** Takes the pair rule as a parameter so a test can count the comparisons. */
+    static List<List<Activity>> clusterDuplicates(List<Activity> activities,
+            BiPredicate<Timed, Timed> sameEvent) {
         List<Activity> ordered = new ArrayList<>(activities);
         ordered.sort(Comparator.comparing(a -> a.startDate == null ? "" : a.startDate));
         List<List<Activity>> clusters = new ArrayList<>();
+        // Per slot: cluster index → members. Looking up by time, not by position,
+        // keeps this correct when the text order above is not the time order.
+        Map<Slot, NavigableMap<Integer, List<Timed>>> slots = new HashMap<>();
         for (Activity act : ordered) {
-            boolean placed = false;
-            for (List<Activity> cluster : clusters) {
-                if (cluster.stream().anyMatch(m -> sameEvent(act, m))) {
-                    cluster.add(act);
-                    placed = true;
-                    break;
-                }
+            LocalDateTime start = Iso.parseDateTime(act.startDate);
+            if (start == null || "Other".equals(act.sport)) continue;  // never matches
+            Timed timed = new Timed(act, start);
+            long window = Math.floorDiv(start.toEpochSecond(ZoneOffset.UTC), START_TOLERANCE_S);
+            int target = clusters.size();
+            // Starts within the tolerance are at most one window apart.
+            for (long w = window - 1; w <= window + 1; w++) {
+                NavigableMap<Integer, List<Timed>> slot = slots.get(new Slot(act.sport, w));
+                if (slot != null) target = firstMatch(slot, target, timed, sameEvent);
             }
-            if (!placed) {
-                List<Activity> c = new ArrayList<>();
-                c.add(act);
-                clusters.add(c);
-            }
+            if (target == clusters.size()) clusters.add(new ArrayList<>());
+            clusters.get(target).add(act);
+            slots.computeIfAbsent(new Slot(act.sport, window), k -> new TreeMap<>())
+                    .computeIfAbsent(target, k -> new ArrayList<>())
+                    .add(timed);
         }
         List<List<Activity>> dups = new ArrayList<>();
         for (List<Activity> c : clusters) if (c.size() > 1) dups.add(c);
         return dups;
+    }
+
+    /** The lowest cluster index below {@code limit} with a match in this slot, else {@code limit}. */
+    private static int firstMatch(NavigableMap<Integer, List<Timed>> slot, int limit,
+            Timed timed, BiPredicate<Timed, Timed> sameEvent) {
+        for (Map.Entry<Integer, List<Timed>> e : slot.headMap(limit, false).entrySet()) {
+            for (Timed member : e.getValue()) {
+                if (sameEvent.test(timed, member)) return e.getKey();
+            }
+        }
+        return limit;
     }
 
     private static int hasPower(Activity a) {

@@ -1,5 +1,6 @@
 package io.gamov.irontrainer.nutrition;
 
+import io.gamov.irontrainer.util.Errors;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.util.ArrayList;
@@ -56,7 +57,7 @@ public class NutritionLlm {
         try {
             t = ai.generate(profileJson, raceJson, readinessJson, priorJson);
         } catch (RuntimeException e) {
-            throw new Unavailable(e.toString());
+            throw new Unavailable(Errors.rootCause(e));
         }
         // A null timeline (structured-output parse produced nothing rather than
         // throwing) must ALSO fall back — otherwise t.items() below NPEs OUTSIDE

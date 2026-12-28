@@ -19,18 +19,18 @@ import {
   type WhoopInsightsData,
   type WhoopStatus,
 } from "../api";
-import { useChart } from "../chartTheme";
+import { chart } from "../chartTheme";
 import { RangePicker } from "./RangePicker";
 
 // WHOOP-page accents. WHOOP series get the green family; Apple-Health series
 // reuse the Recovery tab's colors so the same signal looks the same app-wide.
 const C = {
-  whoop: "#22c55e",       // WHOOP recovery / brand green
-  whoopAlt: "#86efac",    // WHOOP secondary (lighter green)
-  appleHrv: "#2dd4bf",    // teal — matches Recovery tab HRV
-  appleRhr: "#f87171",    // rose — matches Recovery tab RHR
-  strain: "#a78bfa",
-  tss: "#ffb454",
+  whoop: "var(--ok)",       // WHOOP recovery / brand green
+  whoopAlt: "var(--ok)",    // WHOOP secondary (lighter green)
+  appleHrv: "var(--violet)",    // same as the Recovery tab
+  appleRhr: "var(--bad)",    // same as the Recovery tab
+  strain: "var(--violet)",
+  tss: "var(--bike)",
 };
 
 // Codes the backend callback sets on the redirect. Anything unmapped is shown
@@ -104,13 +104,13 @@ function merge(whoop: WhoopDay[], apple: RecoveryDay[], pmc: PmcDay[]): MergedDa
 }
 
 export function WhoopView() {
-  const ch = useChart();
   const [days, setDays] = useState(DEFAULT_CHART_DAYS);
   const [whoop, setWhoop] = useState<WhoopDay[]>([]);
   const [apple, setApple] = useState<RecoveryDay[]>([]);
   const [pmc, setPmc] = useState<PmcDay[]>([]);
   const [insights, setInsights] = useState<WhoopInsightsData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [busy, setBusy] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -137,7 +137,7 @@ export function WhoopView() {
     // actual import from last_sync instead, which cannot claim what is not there.
     if (ok) setMsg("WHOOP connected.");
     if (err) setMsg(`WHOOP connection failed: ${WHOOP_OAUTH_ERRORS[err] ?? err}`);
-    if (ok || err) window.history.replaceState({}, "", window.location.pathname);
+    if (ok || err) window.history.replaceState({}, "", window.location.pathname + window.location.hash);
   }, []);
 
   useEffect(() => {
@@ -164,7 +164,7 @@ export function WhoopView() {
     try {
       const { result, alreadyRunning } = await api.whoopSync(full);
       if (alreadyRunning) {
-        setMsg("A sync is already running — the full re-sync was not started. "
+        setMsg("A sync is already running, so the full re-sync was not started. "
           + "Try again once it finishes.");
       } else if (result) {
         setMsg(`Synced ${result.written} of ${result.cycles} days `
@@ -212,12 +212,13 @@ export function WhoopView() {
         if (seq !== req.current) return; // stale response
         // whoop/recovery arrive newest-first; pmc oldest-first. merge() sorts anyway.
         setWhoop(wr.days);
+        setLoadError(false);
         setApple(ar.days);
         setPmc(pr.days);
         setInsights(ins);
       })
       .catch(() => {
-        if (seq === req.current) setWhoop([]);
+        if (seq === req.current) { setWhoop([]); setLoadError(true); }
       })
       .finally(() => {
         if (seq === req.current) setLoading(false);
@@ -236,7 +237,7 @@ export function WhoopView() {
       const r = await api.importWhoop(file);
       setMsg(
         r.cycles > 0
-          ? `Imported ${r.cycles} days (${r.first_date} → ${r.last_date})` +
+          ? `Imported ${r.cycles} days (${r.first_date} to ${r.last_date})` +
             (r.journal_answers ? ` and ${r.journal_answers} journal answers.` : ".")
           : "The export contained no scored days.",
       );
@@ -269,14 +270,14 @@ export function WhoopView() {
     lastSync?.status === "failed"
       ? `Last sync failed: ${lastSync.error ?? "unknown error"}.`
       : lastSync?.status === "running" || lastSync?.status === "queued"
-        ? "Importing now — a first full history sync takes a few minutes."
+        ? "Importing now. A first full history sync takes a few minutes."
         : null;
 
   // Read from config, never assumed: WHOOP_SYNC_CRON can be retimed or switched
   // off, and promising a daily sync that a deployment has disabled is worse than
   // saying nothing. An unrecognised cron is shown verbatim rather than described.
   const scheduleLine = !status?.sync_cron
-    ? "Automatic syncing is off — use Sync now."
+    ? "Automatic syncing is off. Use Sync now."
     : status.sync_hour != null
       ? `Syncing daily at ${String(status.sync_hour).padStart(2, "0")}:00.`
       : `Automatic sync: ${status.sync_cron}.`;
@@ -288,7 +289,7 @@ export function WhoopView() {
   const trend = insights?.trend_28d;
 
   const delta = (v: number | null | undefined, unit: string) =>
-    v == null ? "—" : `${v > 0 ? "+" : ""}${v}${unit}`;
+    v == null ? "–" : `${v > 0 ? "+" : ""}${v}${unit}`;
   const deltaColor = (v: number | null | undefined) =>
     v == null ? undefined : v < 0 ? C.appleRhr : C.whoop;
   const arrow = (now: number | null | undefined, prev: number | null | undefined) =>
@@ -297,7 +298,7 @@ export function WhoopView() {
   return (
     <>
       <div className="card">
-        <div className="card-title">WHOOP Data</div>
+        <h2 className="card-title">WHOOP Data</h2>
 
         {status?.configured && (
           <div className="whoop-conn">
@@ -320,7 +321,7 @@ export function WhoopView() {
                     offer Reconnect as the fix when it does not. */}
                 <div className="card-sub warn">
                   WHOOP refused the last token refresh, so syncing has stopped. This is
-                  usually an expired sign-in, but a WHOOP outage looks the same — try
+                  usually an expired sign-in, but a WHOOP outage looks the same. Try
                   syncing first, and reconnect if that fails. Nothing already imported
                   is lost.
                 </div>
@@ -349,7 +350,7 @@ export function WhoopView() {
                     {syncing ? "Syncing…" : "Sync now"}
                   </button>
                   <button type="button" className="btn" disabled={syncing}
-                          title="Re-walk the entire history — repairs gaps, safe to repeat"
+                          title="Re-walk the entire history. Repairs gaps, safe to repeat"
                           onClick={() => doSync(true)}>Full re-sync</button>
                   <button type="button" className="btn" disabled={syncing}
                           onClick={doDisconnect}>Disconnect</button>
@@ -361,8 +362,8 @@ export function WhoopView() {
         )}
 
         <div className="card-sub">
-          {status?.connected ? "Or upload" : "Upload"} the ZIP from WHOOP&nbsp;app → App
-          Settings → Data Export → Create Export (arrives by email). Re-uploading a newer
+          {status?.connected ? "Or upload" : "Upload"} the ZIP from the WHOOP&nbsp;app: App
+          Settings, Data Export, Create Export (it arrives by email). Re-uploading a newer
           export updates existing days.
           {status?.connected && (
             <> The export also carries journal entries, which the API cannot provide.</>
@@ -372,7 +373,7 @@ export function WhoopView() {
           <label className={`btn${busy ? " disabled" : ""}`} title="Upload your WHOOP data export">
             Upload WHOOP export (.zip)
             <input type="file" accept=".zip,application/zip" disabled={busy} onChange={doImport}
-                   style={{ display: "none" }} />
+                   className="sr-only" />
           </label>
           <span style={{ marginLeft: "auto" }}>
             <RangePicker value={days} onChange={setDays} />
@@ -385,10 +386,14 @@ export function WhoopView() {
         <div className="card">
           <p className="muted">Loading WHOOP data…</p>
         </div>
+      ) : loadError ? (
+        <div className="card error" role="alert">
+          Could not load WHOOP data. Pick a time range to try again.
+        </div>
       ) : !hasWhoop ? (
         <div className="card">
           <p className="muted">
-            No WHOOP data yet — upload your export above to overlay WHOOP Recovery, HRV and
+            No WHOOP data yet. Upload your export above to overlay WHOOP Recovery, HRV and
             Strain against your Apple&nbsp;Health metrics and Strava training load.
           </p>
         </div>
@@ -396,16 +401,16 @@ export function WhoopView() {
         <>
           {/* 1 — Recovery % */}
           <div className="card">
-            <div className="card-title">WHOOP Recovery</div>
+            <h2 className="card-title">WHOOP Recovery</h2>
             <div className="card-sub">
-              WHOOP’s proprietary readiness score (0–100%) — dashed = 7-day mean
+              WHOOP’s proprietary readiness score (0–100%). Dashed is the 7-day mean.
             </div>
             <ResponsiveContainer width="100%" height={220}>
-              <LineChart data={rows} margin={{ top: 12, right: 4, left: -18, bottom: 0 }}>
-                <CartesianGrid stroke={ch.grid} />
-                <XAxis dataKey="x" tick={ch.tick} stroke={ch.grid} minTickGap={40} />
-                <YAxis tick={ch.tick} stroke={ch.grid} domain={[0, 100]} />
-                <Tooltip contentStyle={ch.tooltip} />
+              <LineChart data={rows} margin={{ top: 12, right: 16, left: 0, bottom: 0 }}>
+                <CartesianGrid stroke={chart.grid} />
+                <XAxis dataKey="x" tick={chart.tick} stroke={chart.grid} minTickGap={40} />
+                <YAxis width="auto" tick={chart.tick} stroke={chart.grid} domain={[0, 100]} />
+                <Tooltip contentStyle={chart.tooltip} />
                 <Line dataKey="rec" name="Recovery %" stroke={C.whoop} strokeWidth={1.6} dot={false} connectNulls />
                 <Line dataKey="recTrend" name="7d mean" stroke={C.whoop} strokeWidth={2.2} strokeDasharray="6 4" dot={false} connectNulls />
               </LineChart>
@@ -415,16 +420,16 @@ export function WhoopView() {
           <div className="grid-2">
             {/* 2 — HRV overlay */}
             <div className="card">
-              <div className="card-title">HRV — WHOOP vs Apple Health</div>
+              <h2 className="card-title">HRV: WHOOP vs Apple Health</h2>
               <div className="card-sub">
-                Different algorithms (WHOOP = RMSSD, Apple = SDNN) — compare trends, not values
+                Different algorithms (WHOOP = RMSSD, Apple = SDNN). Compare trends, not values
               </div>
               <ResponsiveContainer width="100%" height={220}>
-                <LineChart data={rows} margin={{ top: 12, right: 4, left: -18, bottom: 0 }}>
-                  <CartesianGrid stroke={ch.grid} />
-                  <XAxis dataKey="x" tick={ch.tick} stroke={ch.grid} minTickGap={40} />
-                  <YAxis tick={ch.tick} stroke={ch.grid} domain={["auto", "auto"]} />
-                  <Tooltip contentStyle={ch.tooltip} />
+                <LineChart data={rows} margin={{ top: 12, right: 16, left: 0, bottom: 0 }}>
+                  <CartesianGrid stroke={chart.grid} />
+                  <XAxis dataKey="x" tick={chart.tick} stroke={chart.grid} minTickGap={40} />
+                  <YAxis width="auto" tick={chart.tick} stroke={chart.grid} domain={["auto", "auto"]} />
+                  <Tooltip contentStyle={chart.tooltip} />
                   <Line dataKey="wHrv" name="WHOOP HRV (RMSSD ms)" stroke={C.whoop} strokeWidth={1.6} dot={false} connectNulls />
                   <Line dataKey="aHrv" name="Apple HRV (SDNN ms)" stroke={C.appleHrv} strokeWidth={1.6} dot={false} connectNulls />
                 </LineChart>
@@ -433,14 +438,14 @@ export function WhoopView() {
 
             {/* 3 — RHR overlay (same unit → direct comparison) */}
             <div className="card">
-              <div className="card-title">Resting HR — WHOOP vs Apple Health</div>
-              <div className="card-sub">Same unit (bpm) — divergence means the devices disagree</div>
+              <h2 className="card-title">Resting HR: WHOOP vs Apple Health</h2>
+              <div className="card-sub">Same unit (bpm). Divergence means the devices disagree</div>
               <ResponsiveContainer width="100%" height={220}>
-                <LineChart data={rows} margin={{ top: 12, right: 4, left: -18, bottom: 0 }}>
-                  <CartesianGrid stroke={ch.grid} />
-                  <XAxis dataKey="x" tick={ch.tick} stroke={ch.grid} minTickGap={40} />
-                  <YAxis tick={ch.tick} stroke={ch.grid} domain={["auto", "auto"]} />
-                  <Tooltip contentStyle={ch.tooltip} />
+                <LineChart data={rows} margin={{ top: 12, right: 16, left: 0, bottom: 0 }}>
+                  <CartesianGrid stroke={chart.grid} />
+                  <XAxis dataKey="x" tick={chart.tick} stroke={chart.grid} minTickGap={40} />
+                  <YAxis width="auto" tick={chart.tick} stroke={chart.grid} domain={["auto", "auto"]} />
+                  <Tooltip contentStyle={chart.tooltip} />
                   <Line dataKey="wRhr" name="WHOOP RHR" stroke={C.whoopAlt} strokeWidth={1.6} dot={false} connectNulls />
                   <Line dataKey="aRhr" name="Apple RHR" stroke={C.appleRhr} strokeWidth={1.6} dot={false} connectNulls />
                 </LineChart>
@@ -450,18 +455,18 @@ export function WhoopView() {
 
           {/* 4 — Strain vs training load */}
           <div className="card">
-            <div className="card-title">WHOOP Strain vs Training Load (TSS)</div>
+            <h2 className="card-title">WHOOP Strain vs Training Load (TSS)</h2>
             <div className="card-sub">
               WHOOP Day Strain (line, 0–21, all-day cardiovascular load) vs Strava-derived TSS
-              (bars, workout load) — days where they disagree show non-workout strain
+              (bars, workout load). Days where they disagree show non-workout strain
             </div>
             <ResponsiveContainer width="100%" height={220}>
-              <ComposedChart data={rows} margin={{ top: 12, right: 4, left: -18, bottom: 0 }}>
-                <CartesianGrid stroke={ch.grid} vertical={false} />
-                <XAxis dataKey="x" tick={ch.tick} stroke={ch.grid} minTickGap={40} />
-                <YAxis yAxisId="strain" tick={ch.tick} stroke={ch.grid} domain={[0, 21]} />
-                <YAxis yAxisId="tss" orientation="right" tick={ch.tick} stroke={ch.grid} />
-                <Tooltip contentStyle={ch.tooltip} cursor={{ fill: "rgba(128,128,128,0.12)" }} />
+              <ComposedChart data={rows} margin={{ top: 12, right: 16, left: 0, bottom: 0 }}>
+                <CartesianGrid stroke={chart.grid} vertical={false} />
+                <XAxis dataKey="x" tick={chart.tick} stroke={chart.grid} minTickGap={40} />
+                <YAxis width="auto" yAxisId="strain" tick={chart.tick} stroke={chart.grid} domain={[0, 21]} />
+                <YAxis width="auto" yAxisId="tss" orientation="right" tick={chart.tick} stroke={chart.grid} />
+                <Tooltip contentStyle={chart.tooltip} cursor={{ fill: "rgba(128,128,128,0.12)" }} />
                 <Bar yAxisId="tss" dataKey="tss" name="TSS" fill={C.tss} fillOpacity={0.5} radius={[2, 2, 0, 0]} />
                 <Line yAxisId="strain" dataKey="strain" name="Day Strain" stroke={C.strain} strokeWidth={1.8} dot={false} connectNulls />
               </ComposedChart>
@@ -471,11 +476,12 @@ export function WhoopView() {
           {/* 5 — Behavior impact (journal correlations, computed server-side) */}
           {behaviors.length > 0 && (
             <div className="card">
-              <div className="card-title">Behavior Impact</div>
+              <h2 className="card-title">Behavior Impact</h2>
               <div className="card-sub">
-                Journal answers vs same-day recovery, averaged over your whole history — observational,
+                Journal answers vs same-day recovery, averaged over your whole history. Observational,
                 ranked by impact
               </div>
+              <div className="table-scroll">
               <table className="data-table" style={{ width: "100%", fontSize: 13 }}>
                 <thead>
                   <tr style={{ textAlign: "left" }}>
@@ -500,6 +506,7 @@ export function WhoopView() {
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
           )}
 
@@ -508,31 +515,31 @@ export function WhoopView() {
             <div className="grid-2">
               {bedtime && (
                 <div className="card">
-                  <div className="card-title">Bedtime Consistency</div>
+                  <h2 className="card-title">Bedtime Consistency</h2>
                   <div className="card-sub">
-                    Spread (±min) of your bedtime — variance often costs more recovery than short sleep
+                    Spread (±min) of your bedtime. Variance often costs more recovery than short sleep
                   </div>
                   <p style={{ fontSize: 15 }}>
-                    Last 28 nights: <b>±{bedtime.stddev_min_28d ?? "—"} min</b>
+                    Last 28 nights: <b>±{bedtime.stddev_min_28d ?? "–"} min</b>
                     <span className="muted"> ({bedtime.nights_28d} nights)</span>
                     <br />
-                    All time: <b>±{bedtime.stddev_min_all ?? "—"} min</b>
+                    All time: <b>±{bedtime.stddev_min_all ?? "–"} min</b>
                   </p>
                 </div>
               )}
               {trend && (
                 <div className="card">
-                  <div className="card-title">28-Day Direction</div>
-                  <div className="card-sub">Last 28 days vs the 28 before — is load outpacing recovery?</div>
+                  <h2 className="card-title">28-Day Direction</h2>
+                  <div className="card-sub">Last 28 days vs the 28 before. Is load outpacing recovery?</div>
                   <p style={{ fontSize: 15 }}>
-                    Strain: <b>{trend.strain_28d ?? "—"}</b>
-                    <span className="muted"> vs {trend.strain_prev_28d ?? "—"}{arrow(trend.strain_28d, trend.strain_prev_28d)}</span>
+                    Strain: <b>{trend.strain_28d ?? "–"}</b>
+                    <span className="muted"> vs {trend.strain_prev_28d ?? "–"}{arrow(trend.strain_28d, trend.strain_prev_28d)}</span>
                     <br />
-                    Recovery: <b>{trend.recovery_28d ?? "—"}%</b>
-                    <span className="muted"> vs {trend.recovery_prev_28d ?? "—"}%{arrow(trend.recovery_28d, trend.recovery_prev_28d)}</span>
+                    Recovery: <b>{trend.recovery_28d ?? "–"}%</b>
+                    <span className="muted"> vs {trend.recovery_prev_28d ?? "–"}%{arrow(trend.recovery_28d, trend.recovery_prev_28d)}</span>
                     <br />
-                    HRV: <b>{trend.hrv_28d ?? "—"} ms</b>
-                    <span className="muted"> vs {trend.hrv_prev_28d ?? "—"} ms{arrow(trend.hrv_28d, trend.hrv_prev_28d)}</span>
+                    HRV: <b>{trend.hrv_28d ?? "–"} ms</b>
+                    <span className="muted"> vs {trend.hrv_prev_28d ?? "–"} ms{arrow(trend.hrv_28d, trend.hrv_prev_28d)}</span>
                   </p>
                 </div>
               )}
@@ -541,9 +548,9 @@ export function WhoopView() {
 
           {/* 7 — AI analysis (staged, persisted) */}
           <div className="card">
-            <div className="card-title">AI Analysis</div>
+            <h2 className="card-title">AI Analysis</h2>
             <div className="card-sub">
-              Staged read of your baselines, behavior correlations and load trend — performance
+              Staged read of your baselines, behavior correlations and load trend. This is performance
               analysis, not medical advice
             </div>
             {insights?.ai_available ? (
@@ -558,7 +565,7 @@ export function WhoopView() {
                   </button>
                 </div>
               ) : (
-                <p className="muted">Daily analysis limit reached — try again tomorrow.</p>
+                <p className="muted">Daily analysis limit reached. Try again tomorrow.</p>
               )
             ) : (
               <p className="muted">Configure ANTHROPIC_API_KEY on the backend to enable analysis.</p>

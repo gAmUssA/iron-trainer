@@ -37,6 +37,12 @@ struct WidgetSnapshot: Codable, Equatable {
             guard let day else { return false }  // old snapshot w/o the field: treat as current
             return entryDay > day
         }
+
+        /// True only when there is a call and it was made for `day`. Unlike `isStale`,
+        /// a call with no recorded day does not count.
+        func isCall(for day: String) -> Bool {
+            call != nil && self.day == day
+        }
     }
 
     struct WorkoutSummary: Codable, Equatable {

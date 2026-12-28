@@ -22,7 +22,6 @@ import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.WebApplicationException;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -83,7 +82,7 @@ public class FitnessTestsResource {
             }
         }
         // "today" in UTC, matching FastAPI's _today() (datetime.now(timezone.utc)).
-        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        LocalDate today = LocalDate.now();
         List<Map<String, Object>> out = new ArrayList<>();
         for (Map<String, Object> proto : FitnessTests.catalog()) {
             String lastDate = lastBySport.get((String) proto.get("sport"));
@@ -182,7 +181,7 @@ public class FitnessTestsResource {
         }
         // Python: body.date or _today() (UTC).
         String date = (body.date != null && !body.date.isEmpty())
-                ? body.date : LocalDate.now(ZoneOffset.UTC).toString();
+                ? body.date : LocalDate.now().toString();
         FitnessTestResult row = new FitnessTestResult();
         row.athleteId = aid;
         row.testSlug = body.testSlug;
@@ -210,7 +209,7 @@ public class FitnessTestsResource {
         if (FitnessTests.get(slug) == null) throw new NotFoundException("Unknown test protocol");
         Plan plan = Plan.activeFor(aid);
         if (plan == null) {
-            throw new BadRequestException("No active plan — generate a plan before scheduling a test.");
+            throw new BadRequestException("No active plan. Generate a plan before scheduling a test.");
         }
         Map<String, Object> workout = FitnessTests.toWorkout(slug);
         workout.put("date", body.date);

@@ -3,6 +3,8 @@ package io.gamov.irontrainer.plan;
 import dev.langchain4j.service.SystemMessage;
 import dev.langchain4j.service.UserMessage;
 import io.quarkiverse.langchain4j.RegisterAiService;
+import io.quarkus.runtime.annotations.RegisterForReflection;
+import jakarta.enterprise.context.ApplicationScoped;
 import java.util.List;
 
 /** LangChain4j AI service for season adaptation — port of
@@ -11,7 +13,12 @@ import java.util.List;
  * the model can only move things within safe bounds. Structured output →
  * {@link Season}. (The last prompt line differs from FastAPI — structured output
  * vs Anthropic tool-use — but the shape and safety clamps are unchanged.) */
-@RegisterAiService
+// Not the default request scope: these calls also run in background jobs.
+@ApplicationScoped
+// The native build cannot read replies into the nested records without this.
+@RegisterForReflection
+// Each prompt is complete on its own, so no chat history is kept or sent.
+@RegisterAiService(chatMemoryProviderSupplier = RegisterAiService.NoChatMemoryProviderSupplier.class)
 public interface PlanAi {
 
     @SystemMessage("""
@@ -48,7 +55,8 @@ public interface PlanAi {
             explicit power (W), pace (sec/km or sec/100m) or HR targets derived from \
             the athlete's thresholds. Name the HR zone in the description (e.g. 'Z2 \
             endurance'). Total duration should match the week's target_hours. Adapt to \
-            the athlete's current state in the context. Output the workouts as \
+            the athlete's current state in the context. Set sport to exactly one of Swim, \
+            Bike, Run, Brick or Strength, and leave rest days out. Output the workouts as \
             structured JSON.""")
     @UserMessage("""
             Week skeleton: {week}

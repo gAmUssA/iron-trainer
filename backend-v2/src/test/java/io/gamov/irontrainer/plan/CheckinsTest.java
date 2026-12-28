@@ -56,10 +56,10 @@ class CheckinsTest {
 
     @Test
     void feelVsDataHighFeelAmber() {
-        // avg 4.0, level amber → the "you feel good but numbers disagree — <reason>" line.
+        // avg 4.0, level amber → the "you feel good but numbers disagree: <reason>" line.
         String line = Checkins.feelVsDataLine(Map.of("energy", 4, "sleep", 4),
                 Map.of("status", "ok", "level", "amber", "reasons", List.of("HRV suppressed.")));
-        assertEquals("Feel vs data: you feel good (4.0/5) but the numbers disagree — "
+        assertEquals("Feel vs data: you feel good (4.0/5) but the numbers disagree: "
                 + "HRV suppressed. Don't let a good day bait an overreach.", line);
     }
 

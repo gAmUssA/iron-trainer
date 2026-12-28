@@ -9,13 +9,18 @@ struct PendingPairing: Identifiable {
 
 @main
 struct IronTrainerApp: App {
-    @StateObject private var model = ImportModel()
+    @StateObject private var model: ImportModel
     @StateObject private var auth = AuthModel()
     @Environment(\.scenePhase) private var scenePhase
     @State private var pendingPairing: PendingPairing?
     @State private var pairingError: String?
 
     init() {
+        let model = ImportModel()
+        _model = StateObject(wrappedValue: model)
+        // Last night's data can change today's call. Set here, not in a view, so
+        // a background sync updates the widgets too.
+        NativeHealthSync.shared.onStored = { await model.refreshReadiness(from: $0) }
         // Register HealthKit observers + hourly background delivery once at
         // launch (Apple's guidance: app init, not a view's onAppear). No-ops
         // until the user grants access; the foreground catch-up below is the

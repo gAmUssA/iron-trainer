@@ -53,9 +53,9 @@ export function CheckinCard({ onDone }: { onDone: () => void }) {
     <div className="card" id="tour-checkin">
       <div className="chart-head">
         <div>
-          <div className="card-title">Weekly Check-in</div>
+          <h2 className="card-title">Weekly Check-in</h2>
           <div className="card-sub">
-            Sync Strava, fold in what you actually did, and adapt next week — one tap.
+            Sync Strava, fold in what you actually did, and adapt next week.
           </div>
         </div>
         <button className="btn primary" disabled={busy} onClick={() => setAsking(true)}>
@@ -66,7 +66,7 @@ export function CheckinCard({ onDone }: { onDone: () => void }) {
       {asking && !busy && (
         <div className="feel-form">
           <div className="feel-title">
-            How did the week feel? Optional — your answers get reconciled against the data.
+            How did the week feel? Optional: your answers get reconciled against the data.
           </div>
           {FEEL_FIELDS.map((f) => (
             <div className="feel-row" key={f.key}>
@@ -94,13 +94,15 @@ export function CheckinCard({ onDone }: { onDone: () => void }) {
               </span>
             </div>
           ))}
-          <input
-            className="feel-note"
-            placeholder="Anything else? (a niggle, travel, a brutal work week…)"
-            maxLength={280}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-          />
+          <label className="field">
+            <span>Anything else?</span>
+            <input
+              placeholder="A niggle, travel, a brutal work week…"
+              maxLength={280}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+            />
+          </label>
           <div className="feel-actions">
             <button type="button" className="btn" onClick={() => void run(undefined)}>
               Skip
@@ -112,7 +114,7 @@ export function CheckinCard({ onDone }: { onDone: () => void }) {
         </div>
       )}
 
-      {error && <div className="hint">Check-in failed: {error}</div>}
+      {error && <div className="error-text" role="alert">Check-in failed: {error}</div>}
       {result && (
         <ul className="checkin-story">
           {result.story.map((line, i) => (

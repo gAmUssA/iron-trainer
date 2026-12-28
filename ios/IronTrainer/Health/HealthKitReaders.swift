@@ -111,14 +111,14 @@ final class HealthKitReader {
     /// result so a long-time Health user isn't loaded years of samples in one
     /// unbounded array; readiness (chronic ≤42 d) and ~6 months of native
     /// trend fit comfortably. Older history stays in the backend from HAE.
-    private let historyWindowDays = 180
+    static let historyWindowDays = 180
 
     init(store: HKHealthStore = HKHealthStore(), anchors: AnchorStore = AnchorStore()) {
         self.store = store
         self.anchors = anchors
     }
 
-    /// Full (non-anchored) read of the last `days` for every recovery type — the
+    /// Full (non-anchored) read of the sync window for every recovery type — the
     /// basis for idempotent, self-healing ingest (task n1zt). Re-reading the whole
     /// recent window each sync (rather than advancing anchors past deltas) means
     /// the assembler always has sleep + gauges together to correlate, a failed or
@@ -126,9 +126,8 @@ final class HealthKitReader {
     /// because the window is rebuilt from scratch. The backend upsert dedupes the
     /// re-sends. (The anchored `readQuantity`/`readSleep` below are retained as a
     /// future incremental-sync optimization; v1 ingest uses this.)
-    func recentSamples(days: Int) async throws -> (quantities: [QuantitySample], sleep: [SleepSample]) {
-        let cutoff = Calendar.current.date(byAdding: .day, value: -days, to: Date())
-        let predicate = HKQuery.predicateForSamples(withStart: cutoff, end: nil)
+    func recentSamples(in window: SyncWindow) async throws -> (quantities: [QuantitySample], sleep: [SleepSample]) {
+        let predicate = HKQuery.predicateForSamples(withStart: window.readStart, end: nil)
 
         var quantities: [QuantitySample] = []
         for metric in QuantityMetric.allCases {
@@ -207,7 +206,7 @@ final class HealthKitReader {
     /// Bounds every read to the last `historyWindowDays`, capping the first
     /// (nil-anchor) batch. Recomputed each call so the window tracks forward.
     private var windowPredicate: NSPredicate {
-        let cutoff = Calendar.current.date(byAdding: .day, value: -historyWindowDays, to: Date())
+        let cutoff = Calendar.current.date(byAdding: .day, value: -Self.historyWindowDays, to: Date())
         return HKQuery.predicateForSamples(withStart: cutoff, end: nil)
     }
 

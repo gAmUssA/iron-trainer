@@ -26,19 +26,19 @@ export function TodaySessionCard({
 
   return (
     <div className="card">
-      <div className="card-title">Today’s session</div>
+      <h2 className="card-title">Today’s session</h2>
       {todays.length === 0 ? (
         <p className="muted" style={{ margin: "4px 0 0" }}>
-          Rest day — recover.{" "}
+          Rest day. Recover.{" "}
           <button type="button" className="linklike" onClick={onOpenPlan}>
-            See the week →
+            See the week
           </button>
         </p>
       ) : (
         <>
           <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 4 }}>
             {todays.map((wo) => {
-              const sp = SPORT[wo.sport] ?? { color: "#9aa0ac", label: wo.sport.toUpperCase() };
+              const sp = SPORT[wo.sport] ?? { color: "var(--muted)", label: wo.sport.toUpperCase() };
               return (
                 <div key={wo.id} style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
                   <span
@@ -70,7 +70,7 @@ export function TodaySessionCard({
             style={{ marginTop: 10 }}
             onClick={onOpenPlan}
           >
-            Open in Training Plan →
+            Open in Training Plan
           </button>
         </>
       )}

@@ -3,6 +3,7 @@ package io.gamov.irontrainer.plan;
 import io.gamov.irontrainer.activity.Activity;
 import io.gamov.irontrainer.athlete.Athlete;
 import io.gamov.irontrainer.auth.CurrentAthlete;
+import io.gamov.irontrainer.dashboards.Insights;
 import io.gamov.irontrainer.jobs.JobRunner;
 import io.gamov.irontrainer.metrics.MetricDaily;
 import io.gamov.irontrainer.nutrition.Nutrition;
@@ -26,12 +27,13 @@ import jakarta.ws.rs.Path;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.WebApplicationException;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.jboss.logging.Logger;
 
@@ -96,12 +98,48 @@ public class PlanResource {
             out.put("recent", null);
             return out;
         }
-        List<PlannedWorkout> workouts = PlannedWorkout.forPlan(aid, plan.id);
-        // repo.list_activities() default: non-duplicate only.
-        List<Activity> acts = Activity.list(
-                "athleteId = ?1 and (isDuplicate = 0 or isDuplicate is null) order by startDate", aid);
+        List<Compliance.Planned> workouts = complianceWorkouts(aid, plan.id);
+        List<Compliance.Actual> acts = matchedActivities(aid, workouts);
         out.put("weeks", Compliance.byWeek(workouts, acts));
         out.put("recent", Compliance.recent(workouts, acts, LocalDate.now(), 21));
+        return out;
+    }
+
+    /** The plan's workouts in PlannedWorkout.forPlan order, without the text columns. */
+    private static List<Compliance.Planned> complianceWorkouts(int aid, int planId) {
+        List<Object[]> rows = PlannedWorkout.getEntityManager()
+                .createQuery("select w.date, w.plannedTss, w.durationS, w.status, w.matchedActivityId"
+                        + " from PlannedWorkout w where w.athleteId = ?1 and w.planId = ?2"
+                        + " order by w.date, w.id", Object[].class)
+                .setParameter(1, aid).setParameter(2, planId).getResultList();
+        List<Compliance.Planned> out = new ArrayList<>(rows.size());
+        for (Object[] r : rows) {
+            out.add(new Compliance.Planned((String) r[0], (Double) r[1], (Integer) r[2], (String) r[3],
+                    (Long) r[4]));
+        }
+        return out;
+    }
+
+    /** The activities the workouts are matched to. A match later flagged duplicate is
+     * left out, so it counts as zero, as it does with the full non-duplicate list. */
+    private static List<Compliance.Actual> matchedActivities(int aid, List<Compliance.Planned> workouts) {
+        Set<Long> ids = new LinkedHashSet<>();
+        for (Compliance.Planned w : workouts) {
+            if (w.matchedActivityId() != null) {
+                ids.add(w.matchedActivityId());
+            }
+        }
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        List<Object[]> rows = Activity.getEntityManager()
+                .createQuery("select a.id, a.tss, a.movingTime from Activity a where a.athleteId = ?1"
+                        + " and (a.isDuplicate = 0 or a.isDuplicate is null) and a.id in ?2", Object[].class)
+                .setParameter(1, aid).setParameter(2, ids).getResultList();
+        List<Compliance.Actual> out = new ArrayList<>(rows.size());
+        for (Object[] r : rows) {
+            out.add(new Compliance.Actual((Long) r[0], (Double) r[1], (Integer) r[2]));
+        }
         return out;
     }
 
@@ -116,6 +154,7 @@ public class PlanResource {
                                         @QueryParam("async") String asyncParam) {
         int aid = current.require();
         boolean useLlm = Params.boolOr(useLlmParam, true);   // FastAPI Query(True)
+        requireUpcomingRace(aid);
         if (Params.boolOr(asyncParam, false)) {
             Map<String, Object> env = new LinkedHashMap<>();
             env.put("job", jobs.submit(aid, "generate_plan", () -> generatePlan(aid, useLlm)));
@@ -124,11 +163,23 @@ public class PlanResource {
         return generatePlan(aid, useLlm);
     }
 
+    /** Fail before the job is queued: a plan needs a race that is still ahead. */
+    private void requireUpcomingRace(int aid) {
+        LocalDate date = QuarkusTransaction.requiringNew().call(() ->
+                Insights.day((String) races.effectiveRace(Athlete.findById(aid)).get("date")));
+        if (date == null) {
+            throw new BadRequestException("The race date is not valid. Choose your race again in Settings.");
+        }
+        if (date.isBefore(LocalDate.now())) {
+            throw new BadRequestException("The race on " + date + " has passed. Choose an upcoming race in Settings.");
+        }
+    }
+
     private Map<String, Object> generatePlan(int aid, boolean useLlm) {
         GenCtx ctx = QuarkusTransaction.requiringNew().call(() -> assembleGen(aid, useLlm));
-        LocalDate today = LocalDate.now();                    // date.today()
-        Map<String, Object> season = PlanTemplate.buildSeason(
-                today, LocalDate.parse(ctx.raceDate), ctx.weeklyHours);
+        LocalDate today = LocalDate.now();
+        LocalDate raceDate = Insights.day(ctx.raceDate);
+        Map<String, Object> season = PlanTemplate.buildSeason(today, raceDate, ctx.weeklyHours);
         season.put("race_name", ctx.raceName);
         season.put("base_weekly_hours", ctx.weeklyHours);
 
@@ -150,16 +201,17 @@ public class PlanResource {
         Map<String, Object> finalSeason = vr.season();
         final boolean llmU = llmUsed;
         return QuarkusTransaction.requiringNew().call(() -> {
-            int planId = Plan.savePlan(aid, finalSeason);
             @SuppressWarnings("unchecked")
             List<Map<String, Object>> weeks = (List<Map<String, Object>>) finalSeason.get("weeks");
             List<Map<String, Object>> all = new ArrayList<>();
             for (Map<String, Object> wk : weeks) {
-                List<Map<String, Object>> wos = PlanTemplate.expandWeek(wk, ctx.profile);
+                List<Map<String, Object>> wos = PlanTemplate.expandWeek(wk, ctx.profile, raceDate);
                 wos = PlanValidator.capWeekWorkouts(wos).workouts();
+                PlanValidator.setTotals(wk, wos);
                 applyFueling(wos, ctx.bodyWeightKg(), ctx.gelCarbG(), ctx.sweatRateLH());
                 all.addAll(wos);
             }
+            int planId = Plan.savePlan(aid, finalSeason);
             int saved = PlannedWorkout.saveAll(aid, planId, all);
             LOG.infof("Plan %d created: %s, %d weeks, %d workouts, %d adjustment(s).",
                     planId, llmU ? "AI-adapted" : "template", weeks.size(), saved, vr.notes().size());
@@ -199,7 +251,9 @@ public class PlanResource {
 
         List<Map<String, Object>> workouts = null;
         boolean llmUsed = false;
-        if (useLlm) {
+        // Race week is always built from rules: the model must not schedule around race day.
+        boolean raceWeek = PlanTemplate.isRaceWeek(LocalDate.parse(weekStart), ctx.raceDate);
+        if (useLlm && !raceWeek) {
             try {
                 // Throws Unavailable on no-key / failure / empty / malformed, so a
                 // returned list is always non-empty → llm_used=true.
@@ -207,11 +261,12 @@ public class PlanResource {
                         PyJson.dumps(ctx.week), PyJson.dumps(ctx.profile), PyJson.dumps(ctx.fitness));
                 llmUsed = true;
             } catch (PlanLlm.Unavailable e) {
+                LOG.infof("Week adapt: LLM unavailable (%s) — deterministic template.", e.getMessage());
                 workouts = null;
             }
         }
         if (workouts == null) {
-            workouts = PlanTemplate.expandWeek(ctx.week, ctx.profile);
+            workouts = PlanTemplate.expandWeek(ctx.week, ctx.profile, ctx.raceDate);
         }
 
         PlanValidator.WeekResult wr = PlanValidator.capWeekWorkouts(workouts);
@@ -250,7 +305,7 @@ public class PlanResource {
     }
 
     /** service.reconcile body — shared by the endpoint (feel=null, today=now) and
-     * the weekly check-in (feel from inputs, today=UTC). Assumes an active plan. */
+     * the weekly check-in (feel from inputs, today=now). Assumes an active plan. */
     private Map<String, Object> reconcileInternal(int aid, int weeksAhead, boolean useLlm,
                                                   LocalDate today, Map<String, Object> feel) {
         Plan plan = QuarkusTransaction.requiringNew().call(() -> Plan.activeFor(aid));
@@ -270,10 +325,8 @@ public class PlanResource {
 
         // 3) Compliance summary + form flag — both reads, one transaction.
         Object[] cf = QuarkusTransaction.requiringNew().call(() -> {
-            List<PlannedWorkout> wos = PlannedWorkout.forPlan(aid, planId);
-            List<Activity> acts = Activity.list(
-                    "athleteId = ?1 and (isDuplicate = 0 or isDuplicate is null) order by startDate", aid);
-            Map<String, Object> comp = Compliance.recent(wos, acts, today, 21);
+            List<Compliance.Planned> wos = complianceWorkouts(aid, planId);
+            Map<String, Object> comp = Compliance.recent(wos, matchedActivities(aid, wos), today, 21);
             MetricDaily last = MetricDaily.find("athleteId = ?1 order by date desc", aid).firstResult();
             return new Object[] {comp, formFlag(last == null ? null : last.tsb)};
         });
@@ -326,7 +379,7 @@ public class PlanResource {
     }
 
     private Map<String, Object> weeklyCheckin(int aid, boolean useLlm, Map<String, Object> inputs) {
-        LocalDate today = LocalDate.now(ZoneOffset.UTC);   // readiness.today_utc()
+        LocalDate today = LocalDate.now();
         Map<String, Object> feel = Checkins.sanitizeFeel(inputs);
         List<String> story = new ArrayList<>();
         Map<String, Object> out = new LinkedHashMap<>();
@@ -346,21 +399,21 @@ public class PlanResource {
         } catch (WebApplicationException e) {
             out.put("synced", null);
             if (e.getResponse() != null && e.getResponse().getStatus() == 409) {
-                story.add("Strava not connected — using local data.");
+                story.add("Strava not connected, using local data.");
             } else {
                 LOG.warnf(e, "Check-in sync failed");
-                story.add("Strava sync failed — continuing with local data.");
+                story.add("Strava sync failed, continuing with local data.");
             }
         } catch (RuntimeException e) {
             LOG.warnf(e, "Check-in sync failed");
             out.put("synced", null);
-            story.add("Strava sync failed — continuing with local data.");
+            story.add("Strava sync failed, continuing with local data.");
         }
 
         Plan plan = QuarkusTransaction.requiringNew().call(() -> Plan.activeFor(aid));
         if (plan == null) {
             out.put("status", "no_plan");
-            story.add("No active plan — generate one on the Training Plan tab first.");
+            story.add("No active plan. Generate one on the Training Plan tab first.");
             out.put("story", story);
             return out;
         }
@@ -412,7 +465,7 @@ public class PlanResource {
             double delta = afterH - beforeH;
             if (Math.abs(delta) >= 0.2) {
                 String verb = delta > 0 ? "stepped up" : "eased";
-                story.add("Week of " + nextMonday + ": replanned — " + verb + " from "
+                story.add("Week of " + nextMonday + ": replanned, " + verb + " from "
                         + Py.f1(beforeH) + "h to " + Py.f1(afterH) + "h.");
             } else {
                 story.add("Week of " + nextMonday + ": replanned at " + Py.f1(afterH) + "h (volume unchanged).");
@@ -607,11 +660,11 @@ public class PlanResource {
                 fitness.put("todays_feel", feel);   // service.replan_week: context["todays_feel"]=feel
             }
         }
-        return new ReplanCtx(plan.id, week, profile, fitness,
+        return new ReplanCtx(plan.id, Insights.day(plan.raceDate), week, profile, fitness,
                 a == null ? null : a.bodyWeightKg, a == null ? null : a.gelCarbG, a == null ? null : a.sweatRateLH);
     }
 
-    private record ReplanCtx(int planId, Map<String, Object> week, Map<String, Object> profile,
+    private record ReplanCtx(int planId, LocalDate raceDate, Map<String, Object> week, Map<String, Object> profile,
                              Map<String, Object> fitness, Double bodyWeightKg, Double gelCarbG, Double sweatRateLH) {}
 
     /** _apply_fueling: append the one-line fueling note to each workout's

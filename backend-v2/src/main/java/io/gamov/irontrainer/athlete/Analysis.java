@@ -1,11 +1,13 @@
 package io.gamov.irontrainer.athlete;
 
 import io.gamov.irontrainer.activity.Activity;
+import io.gamov.irontrainer.metrics.Metrics;
 import io.gamov.irontrainer.metrics.MetricsWrite;
 import io.gamov.irontrainer.util.Iso;
 import io.gamov.irontrainer.util.Py;
 import io.gamov.irontrainer.util.PyJson;
 
+import jakarta.persistence.LockModeType;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -34,8 +36,10 @@ public final class Analysis {
         LocalDate thCutoff = today.minusDays(thresholdWindowDays);
         LocalDate avCutoff = today.minusDays(availabilityWindowDays);
 
-        double bestNp = 0.0;                 // bike normalized power, sustained efforts
+        double bestNp = 0.0;                 // the ride behind the best FTP estimate
+        double bestFtp = 0.0;
         Double fastestRunPace = null;        // sec/km (smaller is faster)
+        Double thresholdRun = null;
         Double fastestSwimPace = null;       // sec/100m
         int bestThresholdHr = 0;
         int observedMaxHr = 0;
@@ -61,14 +65,24 @@ public final class Analysis {
             if ("Bike".equals(sport) && sustained) {
                 Double np = (a.weightedPower != null && a.weightedPower != 0.0)
                         ? a.weightedPower : a.avgPower;                  // weighted_power or avg_power
-                if (np != null && np != 0.0) bestNp = Math.max(bestNp, np);
+                if (np != null && np != 0.0 && Metrics.measuredPower(a.hasPowerMeter)) {
+                    double estimate = np * hourFactor(moving, 0.95);
+                    if (estimate > bestFtp) {
+                        bestFtp = estimate;
+                        bestNp = np;
+                    }
+                }
                 if (avgHr != null && avgHr != 0.0) {
                     bestThresholdHr = Math.max(bestThresholdHr, (int) avgHr.doubleValue());
                 }
             }
             if ("Run".equals(sport) && sustained && distance > 0) {
                 double pace = moving / (distance / 1000.0);             // sec/km
-                if (fastestRunPace == null || pace < fastestRunPace) fastestRunPace = pace;
+                double estimate = pace * hourFactor(moving, 1.04);
+                if (thresholdRun == null || estimate < thresholdRun) {
+                    thresholdRun = estimate;
+                    fastestRunPace = pace;
+                }
                 if (avgHr != null && avgHr != 0.0) {
                     bestThresholdHr = Math.max(bestThresholdHr, (int) avgHr.doubleValue());
                 }
@@ -87,14 +101,14 @@ public final class Analysis {
                 thresholdPaceRun = null, cssSwim = null, weeklyHoursTarget = null;
 
         if (bestNp > 0) {
-            ftp = Py.round(bestNp * 0.95, 0);                           // ~95% of best sustained NP
-            basis.put("ftp", "95% of best sustained bike NP (" + Py.f0(bestNp)
-                    + "W) in last 12 weeks");
+            ftp = Py.round(bestFtp, 0);
+            basis.put("ftp", Py.f0(bestFtp / bestNp * 100) + "% of a sustained ride at "
+                    + Py.f0(bestNp) + "W in the last 12 weeks");
         }
         if (fastestRunPace != null && fastestRunPace != 0.0) {
-            thresholdPaceRun = Py.round(fastestRunPace * 1.04, 0);      // true threshold ~4% slower
-            basis.put("threshold_pace_run", "fastest sustained run pace ("
-                    + fmtPaceKm(fastestRunPace) + ") +4%");
+            thresholdPaceRun = Py.round(thresholdRun, 0);
+            basis.put("threshold_pace_run", "sustained run at " + fmtPaceKm(fastestRunPace)
+                    + ", adjusted to one-hour pace");
         }
         if (fastestSwimPace != null && fastestSwimPace != 0.0) {
             cssSwim = Py.round(fastestSwimPace, 0);
@@ -128,6 +142,13 @@ public final class Analysis {
         return out;
     }
 
+    /** Turns a whole-session average into a one-hour value: the full correction at
+     * 20 minutes, none from 60 minutes on, because threshold is one-hour effort. */
+    private static double hourFactor(double seconds, double at20Minutes) {
+        double share = Math.max(0, Math.min(1, (3600 - seconds) / 2400));
+        return 1 + (at20Minutes - 1) * share;
+    }
+
     /** seed_profile_if_empty: infer + persist thresholds ONLY when the athlete
      * has none yet (a first-connect convenience; no-op once any of ftp/threshold_hr/
      * threshold_pace_run/css_swim is set — NOT max_hr/weekly, matching Python).
@@ -147,6 +168,52 @@ public final class Analysis {
         saveInferred(a, inferred);          // fill blanks only
         MetricsWrite.recomputeTss(aid);     // re-cost only; caller rebuilds the PMC
         return inferred;
+    }
+
+    /** The profile fields the inference may write. */
+    public record ProfileValues(Double ftp, Integer thresholdHr, Integer maxHr,
+            Double thresholdPaceRun, Double cssSwim, Double weeklyHoursTarget) {
+
+        /** The stored values, or null when the athlete does not exist. */
+        public static ProfileValues of(int aid) {
+            return of(Athlete.<Athlete>findById(aid));
+        }
+
+        private static ProfileValues of(Athlete a) {
+            return a == null ? null : new ProfileValues(a.ftp, a.thresholdHr, a.maxHr,
+                    a.thresholdPaceRun, a.cssSwim, a.weeklyHoursTarget);
+        }
+
+        private void writeTo(Athlete a) {
+            a.ftp = ftp;
+            a.thresholdHr = thresholdHr;
+            a.maxHr = maxHr;
+            a.thresholdPaceRun = thresholdPaceRun;
+            a.cssSwim = cssSwim;
+            a.weeklyHoursTarget = weeklyHoursTarget;
+        }
+    }
+
+    /** What a seeding run found and what it left behind. */
+    public record Seeded(ProfileValues before, ProfileValues after) {
+
+        /** Whether seeding from these activities instead would leave other values. */
+        public boolean differsFor(List<Activity> activities, LocalDate today) {
+            Athlete scratch = new Athlete();
+            before.writeTo(scratch);
+            saveInferred(scratch, inferProfile(activities, today));
+            return !after.equals(ProfileValues.of(scratch));
+        }
+    }
+
+    /** Repeats a seeding run after the set of non-duplicate activities changed. Does
+     * nothing when any of its values was edited since. Re-costs activities like
+     * {@link #seedProfileIfEmpty}; the caller rebuilds the PMC. */
+    public static void seedAgain(int aid, Seeded seeded, LocalDate today) {
+        Athlete a = Athlete.findById(aid, LockModeType.PESSIMISTIC_WRITE);
+        if (a == null || !seeded.after().equals(ProfileValues.of(a))) return;
+        seeded.before().writeTo(a);
+        seedProfileIfEmpty(aid, today);
     }
 
     /** save_profile for inferred thresholds: sets only the non-null values

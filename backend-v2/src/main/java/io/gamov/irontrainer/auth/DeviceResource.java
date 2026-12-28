@@ -2,7 +2,6 @@ package io.gamov.irontrainer.auth;
 
 import io.gamov.irontrainer.util.PyJson;
 import io.vertx.core.http.HttpServerRequest;
-import io.vertx.core.net.SocketAddress;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
@@ -32,6 +31,9 @@ public class DeviceResource {
 
     @Inject
     ClaimThrottle throttle;
+
+    @Inject
+    ClientAddress clientAddress;
 
     /** POST /api/device/pairing-code — mint a short-lived code (web UI shows a QR).
      * Optional {name}. Local no-login mode pairs to the default athlete. */
@@ -86,7 +88,6 @@ public class DeviceResource {
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
     public Map<String, Object> claim(String rawBody,
-                                     @HeaderParam("X-Forwarded-For") String xff,
                                      @Context HttpServerRequest request) {
         // Validate the body FIRST — FastAPI's pydantic ClaimRequest 422 precedes the
         // endpoint (and thus the throttle). code is required; device_name is str|None
@@ -100,9 +101,9 @@ public class DeviceResource {
             throw new WebApplicationException(422);
         }
         String deviceName = (String) dn;
-        String client = clientKey(xff, request);
+        String client = clientAddress.of(request);
         if (throttle.throttled(client)) {
-            throw new WebApplicationException("Too many attempts — try again in a minute.", 429);
+            throw new WebApplicationException("Too many attempts. Try again in a minute.", 429);
         }
         Map<String, Object> result = devices.claimPairingCode(code.strip(), deviceName);
         if (result == null) {
@@ -127,19 +128,6 @@ public class DeviceResource {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("revoked", n);
         return out;
-    }
-
-    /** _client_key: the first X-Forwarded-For hop when present (Railway runs behind
-     * a proxy), else the socket host. XFF is spoofable, but that only spreads an
-     * attacker across throttle keys — friction, not the security boundary. */
-    private static String clientKey(String xff, HttpServerRequest request) {
-        // Python `if xff:` — a present-but-whitespace header is truthy (keys on the
-        // stripped-empty first hop), so match with isEmpty (not isBlank).
-        if (xff != null && !xff.isEmpty()) {
-            return xff.split(",")[0].strip();
-        }
-        SocketAddress addr = request == null ? null : request.remoteAddress();
-        return addr != null ? addr.host() : "unknown";
     }
 
     /** A present body must be a JSON object; malformed/non-object → 422 (pydantic).

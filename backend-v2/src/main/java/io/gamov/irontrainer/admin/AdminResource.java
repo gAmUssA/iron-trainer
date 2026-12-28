@@ -1,16 +1,15 @@
 package io.gamov.irontrainer.admin;
 
 import io.gamov.irontrainer.auth.ClaimThrottle;
+import io.gamov.irontrainer.auth.ClientAddress;
 import io.gamov.irontrainer.jobs.Job;
 import io.gamov.irontrainer.jobs.JobRunner;
 import io.quarkus.hibernate.orm.panache.PanacheQuery;
 import io.vertx.core.http.HttpServerRequest;
-import io.vertx.core.net.SocketAddress;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.GET;
-import jakarta.ws.rs.HeaderParam;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
@@ -44,6 +43,8 @@ public class AdminResource {
     JobRunner jobRunner;
     @Inject
     ClaimThrottle throttle;   // brute-force friction on the shared admin password
+    @Inject
+    ClientAddress clientAddress;
 
     @ConfigProperty(name = "irontrainer.admin-password")
     Optional<String> adminPassword;
@@ -61,7 +62,6 @@ public class AdminResource {
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
     public Response login(LoginRequest req,
-                          @HeaderParam("X-Forwarded-For") String xff,
                           @Context HttpServerRequest request) {
         String configured = adminPassword.filter(s -> !s.isBlank()).orElse(null);
         String secret = sessionSecret.filter(s -> !s.isBlank()).orElse(null);
@@ -72,9 +72,9 @@ public class AdminResource {
         // Per-client brute-force friction (Copilot review): deny after repeated fails,
         // keyed per client so one attacker can't lock everyone out. "admin:" prefix
         // keeps it separate from the device-claim throttle sharing the same bean.
-        String client = "admin:" + clientKey(xff, request);
+        String client = "admin:" + clientAddress.of(request);
         if (throttle.throttled(client)) {
-            throw new WebApplicationException("Too many attempts — try again in a minute.", 429);
+            throw new WebApplicationException("Too many attempts. Try again in a minute.", 429);
         }
         if (req == null || req.password() == null
                 || !MessageDigest.isEqual(req.password().getBytes(StandardCharsets.UTF_8),
@@ -183,16 +183,6 @@ public class AdminResource {
         return AdminSession.COOKIE + "=" + value
                 + "; path=/; Max-Age=" + maxAge + "; httponly; samesite=lax"
                 + (cookieSecure ? "; secure" : "");
-    }
-
-    /** Client identity for throttling: first X-Forwarded-For hop behind the proxy,
-     * else the socket address. Mirrors DeviceResource.clientKey. */
-    private static String clientKey(String xff, HttpServerRequest request) {
-        if (xff != null && !xff.isEmpty()) {
-            return xff.split(",")[0].strip();
-        }
-        SocketAddress addr = request == null ? null : request.remoteAddress();
-        return addr != null ? addr.host() : "unknown";
     }
 
     private static Integer parseIntOrNull(String s) {

@@ -21,9 +21,9 @@ class HrZonesTest {
         Map<String, Object> t = HrZones.hrZones(160, null);
         assertEquals("lthr", t.get("basis"));
         assertEquals((long) Math.rint(160 * 0.81), zone(t, "Z2").get("low"));
-        assertEquals((long) Math.rint(160 * 0.89), zone(t, "Z2").get("high"));
+        assertEquals(143L, zone(t, "Z2").get("high"));
         assertEquals((long) Math.rint(160 * 0.94), zone(t, "Z4").get("low"));
-        assertEquals((long) Math.rint(160 * 0.99), zone(t, "Z4").get("high"));
+        assertEquals(159L, zone(t, "Z4").get("high"));
     }
 
     @Test
@@ -46,9 +46,20 @@ class HrZonesTest {
         Map<String, Object> t = HrZones.hrZones(null, 180);
         assertEquals("max_hr", t.get("basis"));
         assertEquals(108L, zone(t, "Z2").get("low"));
-        assertEquals(126L, zone(t, "Z2").get("high"));
+        assertEquals(125L, zone(t, "Z2").get("high"));
         Map<String, Object> none = HrZones.hrZones(null, null);
         assertEquals(null, none.get("basis"));
         assertEquals(List.of(), none.get("zones"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void everyHeartRateBelongsToExactlyOneZone() {
+        for (Map<String, Object> table : List.of(HrZones.hrZones(162, null), HrZones.hrZones(null, 187))) {
+            List<Map<String, Object>> zones = (List<Map<String, Object>>) table.get("zones");
+            for (int i = 1; i < zones.size(); i++) {
+                assertEquals((long) zones.get(i - 1).get("high") + 1, zones.get(i).get("low"));
+            }
+        }
     }
 }

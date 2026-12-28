@@ -32,10 +32,10 @@ class PlanGenerateResourceTest {
                 .body("summary", notNullValue())
                 .extract().path("weeks");
 
-        // 6 sessions per week (Swim/Bike/Run ×2), athlete has no weekly target → 6h.
+        // 6 sessions a week, 5 in race week (a Sunday race) and none on race day.
         given().when().post("/api/plan/generate?use_llm=false").then()
                 .statusCode(200)
-                .body("workouts", equalTo(weeks * 6));
+                .body("workouts", equalTo(weeks * 6 - 1));
 
         // GET /api/plan reads back the saved active plan with structured workouts.
         given().when().get("/api/plan").then()
