@@ -16,7 +16,7 @@ RUN npm run build
 # (served at "/" + bundled into the native image) before packaging.
 # PINNED by DIGEST (bean 42u0): this is jdk-25 on UBI 9. Quarkus 4
 # defaults to the UBI 10 image, whose newer glibc would not run on the UBI 9 runtime
-# below, so both stay on UBI 9 (ADR 0072). Railway builds with the
+# below, so both stay on UBI 9 (ADR 0084). Railway builds with the
 # SAME toolchain CI validates (see .github/workflows/backend-v2.yml). A floating tag
 # silently rolled once and broke the Railway native build while CI stayed green — a
 # digest can't. Bump this DELIBERATELY when upgrading Quarkus (re-resolve :jdk-NN).

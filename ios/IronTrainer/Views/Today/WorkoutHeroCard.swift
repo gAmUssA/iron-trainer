@@ -15,44 +15,14 @@ struct WorkoutHeroCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                Image(systemName: SportStyle.icon(for: workout.sport))
-                    .font(.title3)
-                    .foregroundStyle(sportColor)
-                    .frame(width: 34, height: 34)
-                    .background(sportColor.opacity(0.15), in: Circle())
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(workout.title ?? workout.sport ?? "Workout")
-                        .font(.headline)
-                    if let dur = workout.durationS {
-                        Text(Self.format(seconds: dur))
-                            .font(.subheadline).foregroundStyle(.secondary)
-                    }
-                }
-                Spacer()
-                NavigationLink(value: PlanRoute.workout(workout)) {
-                    Image(systemName: "info.circle")
-                }
-                .accessibilityLabel("Workout details")
-            }
-
-            let segments = WorkoutIntensity.segments(for: workout, athlete: workout.athlete)
-            if !segments.isEmpty {
-                WorkoutProfileChart(segments: segments, sportColor: sportColor)
-            }
-
-            if let fuel = FuelParser.fuelLine(from: workout.description) {
-                Label(fuel, systemImage: "fork.knife")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
+            NavigationLink(value: PlanRoute.workout(workout)) { summary }
+                .buttonStyle(.plain)
 
             Button(action: send) {
                 Label(buttonTitle, systemImage: buttonIcon)
                     .frame(maxWidth: .infinity)
             }
-            .primaryActionButtonStyle(tint: SportStyle.accent)
+            .primaryActionButtonStyle()
             .disabled(sendState == .sending || sendState == .sent)
         }
         .padding(16)
@@ -64,11 +34,49 @@ struct WorkoutHeroCard: View {
         }
     }
 
+    private var summary: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                AdaptiveRow(alignment: .center) {
+                    Image(systemName: SportStyle.icon(for: workout.sport))
+                        .font(.title3)
+                        .foregroundStyle(sportColor)
+                        .padding(6)
+                        .frame(minWidth: 34, minHeight: 34)
+                        .background(sportColor.opacity(0.15), in: Circle())
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(workout.title ?? workout.sport ?? "Workout")
+                            .font(.headline)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let dur = workout.durationS {
+                            Text(PlanFormat.duration(dur))
+                                .font(.subheadline).foregroundStyle(SportStyle.muted)
+                        }
+                    }
+                }
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+            }
+
+            let segments = WorkoutIntensity.segments(for: workout, athlete: workout.athlete)
+            if !segments.isEmpty {
+                WorkoutProfileChart(segments: segments, sportColor: sportColor)
+            }
+
+            if let fuel = FuelParser.fuelLine(from: workout.description) {
+                Label(fuel, systemImage: "fork.knife")
+                    .font(.caption)
+                    .foregroundStyle(SportStyle.muted)
+            }
+        }
+        .contentShape(Rectangle())
+    }
+
     private var buttonTitle: String {
         switch sendState {
         case .idle, .failed: return "Send to Watch"
         case .sending: return "Sending…"
-        case .sent: return "Sent — open Workout on your Watch"
+        case .sent: return "Sent. Open Workout on your Watch."
         }
     }
 
@@ -88,10 +96,5 @@ struct WorkoutHeroCard: View {
                 showError = true
             }
         }
-    }
-
-    static func format(seconds: Int) -> String {
-        let m = seconds / 60
-        return m >= 60 ? "\(m / 60)h \(m % 60)m" : "\(m)m"
     }
 }

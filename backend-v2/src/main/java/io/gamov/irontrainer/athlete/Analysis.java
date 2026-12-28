@@ -7,6 +7,7 @@ import io.gamov.irontrainer.util.Iso;
 import io.gamov.irontrainer.util.Py;
 import io.gamov.irontrainer.util.PyJson;
 
+import jakarta.persistence.LockModeType;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -167,6 +168,52 @@ public final class Analysis {
         saveInferred(a, inferred);          // fill blanks only
         MetricsWrite.recomputeTss(aid);     // re-cost only; caller rebuilds the PMC
         return inferred;
+    }
+
+    /** The profile fields the inference may write. */
+    public record ProfileValues(Double ftp, Integer thresholdHr, Integer maxHr,
+            Double thresholdPaceRun, Double cssSwim, Double weeklyHoursTarget) {
+
+        /** The stored values, or null when the athlete does not exist. */
+        public static ProfileValues of(int aid) {
+            return of(Athlete.<Athlete>findById(aid));
+        }
+
+        private static ProfileValues of(Athlete a) {
+            return a == null ? null : new ProfileValues(a.ftp, a.thresholdHr, a.maxHr,
+                    a.thresholdPaceRun, a.cssSwim, a.weeklyHoursTarget);
+        }
+
+        private void writeTo(Athlete a) {
+            a.ftp = ftp;
+            a.thresholdHr = thresholdHr;
+            a.maxHr = maxHr;
+            a.thresholdPaceRun = thresholdPaceRun;
+            a.cssSwim = cssSwim;
+            a.weeklyHoursTarget = weeklyHoursTarget;
+        }
+    }
+
+    /** What a seeding run found and what it left behind. */
+    public record Seeded(ProfileValues before, ProfileValues after) {
+
+        /** Whether seeding from these activities instead would leave other values. */
+        public boolean differsFor(List<Activity> activities, LocalDate today) {
+            Athlete scratch = new Athlete();
+            before.writeTo(scratch);
+            saveInferred(scratch, inferProfile(activities, today));
+            return !after.equals(ProfileValues.of(scratch));
+        }
+    }
+
+    /** Repeats a seeding run after the set of non-duplicate activities changed. Does
+     * nothing when any of its values was edited since. Re-costs activities like
+     * {@link #seedProfileIfEmpty}; the caller rebuilds the PMC. */
+    public static void seedAgain(int aid, Seeded seeded, LocalDate today) {
+        Athlete a = Athlete.findById(aid, LockModeType.PESSIMISTIC_WRITE);
+        if (a == null || !seeded.after().equals(ProfileValues.of(a))) return;
+        seeded.before().writeTo(a);
+        seedProfileIfEmpty(aid, today);
     }
 
     /** save_profile for inferred thresholds: sets only the non-null values

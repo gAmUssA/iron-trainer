@@ -27,8 +27,11 @@ enum NetworkError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .notSignedIn: return "Sign in to Iron Trainer first (Settings → Connect)."
-        case let .http(code): return "Server returned HTTP \(code)."
+        case .notSignedIn: return "Connect to Iron Trainer in Settings first."
+        case .http(401), .http(403): return "Your sign-in has expired. Pair again in Settings."
+        case let .http(code) where code >= 500:
+            return "Iron Trainer's server has a problem (error \(code)). Try again later."
+        case let .http(code): return "Iron Trainer's server refused the request (error \(code))."
         }
     }
 }
@@ -131,7 +134,7 @@ struct PlanNetworkSource {
                 if misses > 4 { throw e }
             }
             guard Date.now < deadline else {
-                throw CheckinFailed(message: "Check-in timed out — pull to refresh later.")
+                throw CheckinFailed(message: "The check-in is taking too long. Pull down to refresh later.")
             }
             try await Task.sleep(for: .seconds(2))
         }
@@ -149,8 +152,9 @@ struct PlanNetworkSource {
         return readiness
     }
 
-    /// Latest PMC row (CTL/ATL/TSB) — best-effort, for the readiness glance.
-    func pmcLatest() async -> PmcRow? {
+    /// Latest PMC row (CTL/ATL/TSB) for the readiness glance. Nil means the request
+    /// failed; an empty list is the answer for an athlete with no training yet.
+    private func pmcRows() async -> [PmcRow]? {
         var comps = URLComponents(url: baseURL.appending(path: "/api/metrics/pmc"),
                                   resolvingAgainstBaseURL: false)!
         comps.queryItems = [URLQueryItem(name: "days", value: "1")]
@@ -159,27 +163,23 @@ struct PlanNetworkSource {
               (resp as? HTTPURLResponse)?.statusCode == 200,
               let out = try? JSONDecoder().decode(PmcDays.self, from: data)
         else { return nil }
-        return out.days.last
+        return out.days
     }
 
     /// Assemble the render-ready readiness glance for the widget snapshot from
     /// readiness/today (+ latest pmc + latest recovery). Best-effort: any missing
     /// piece is left nil, and no readiness at all means the widget shows its
-    /// placeholder — the plan snapshot is written independently.
-    func readinessSnapshot() async -> WidgetSnapshot.Readiness? {
+    /// placeholder — the plan snapshot is written independently. `day` is the
+    /// day of asking, so an answer that lands after midnight is not taken for the new day's.
+    /// `isComplete` is false when a number is missing because its request failed.
+    func readinessSnapshot(day: String) async -> (glance: WidgetSnapshot.Readiness, isComplete: Bool)? {
         async let readinessF = readinessToday()
-        async let recoveryF = latestRecovery()
-        async let pmcF = pmcLatest()
+        async let recoveryF = recoveryRows()
+        async let pmcF = pmcRows()
         let (readiness, recovery, pmc) = await (readinessF, recoveryF, pmcF)
-        guard let r = readiness else { return nil }
-        let c = Calendar.current.dateComponents([.year, .month, .day], from: .now)
-        return WidgetSnapshot.Readiness(
-            call: r.call, level: r.level,
-            hrvMs: recovery?.hrv_ms, rhrBpm: recovery?.rhr_bpm,
-            ctl: pmc?.ctl, atl: pmc?.atl, tsb: pmc?.tsb,
-            reason: r.reasons?.first,
-            day: String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
-        )
+        guard let readiness else { return nil }
+        return (readiness.glance(day: day, recovery: recovery?.first, pmc: pmc?.last),
+                recovery != nil && pmc != nil)
     }
 
     /// Mint a bearer token for the Health Auto Export automation (shown once).
@@ -194,12 +194,19 @@ struct PlanNetworkSource {
 
     /// Latest ingested recovery row — the "is my phone actually pushing?" check.
     func latestRecovery() async -> RecoveryDay? {
+        await recoveryRows()?.first
+    }
+
+    /// Nil means the request failed; an empty list means nothing was ingested yet.
+    private func recoveryRows() async -> [RecoveryDay]? {
+        // days is a row limit, newest first: 1 is the latest row, not "today only".
         let url = baseURL.appending(path: "/api/health/recovery")
+            .appending(queryItems: [URLQueryItem(name: "days", value: "1")])
         guard let (data, resp) = try? await session.data(for: authedRequest(url, bearer: bearer)),
               (resp as? HTTPURLResponse)?.statusCode == 200,
               let out = try? JSONDecoder().decode(RecoveryDays.self, from: data)
         else { return nil }
-        return out.days.first
+        return out.days
     }
 
     /// The id of a check-in job that's already running for this athlete
@@ -268,6 +275,17 @@ struct ReadinessToday: Decodable, Equatable {
     let level: String?
     // Optional: the insufficient_data/partial shape omits `reasons` entirely.
     let reasons: [String]?
+
+    /// The render-ready form the banner and the widgets share.
+    func glance(day: String, recovery: RecoveryDay? = nil, pmc: PmcRow? = nil) -> WidgetSnapshot.Readiness {
+        WidgetSnapshot.Readiness(
+            call: status == "ok" ? call : nil, level: level,
+            hrvMs: recovery?.hrv_ms, rhrBpm: recovery?.rhr_bpm,
+            ctl: pmc?.ctl, atl: pmc?.atl, tsb: pmc?.tsb,
+            reason: reasons?.first,
+            day: day
+        )
+    }
 }
 
 /// The narrated result of a weekly check-in (subset of the API payload).

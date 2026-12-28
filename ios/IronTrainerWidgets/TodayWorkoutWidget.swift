@@ -43,11 +43,11 @@ private struct TodayWorkoutView: View {
                     .font(family == .systemSmall ? .body : .title3)
                     .foregroundStyle(color)
                 if family != .systemSmall {
-                    Text(w.sport ?? "Workout").font(.caption).foregroundStyle(.secondary)
+                    Text(w.sport ?? "Workout").font(.caption).foregroundStyle(SportStyle.muted)
                 }
                 Spacer()
                 if let dur = w.durationS {
-                    Text(duration(dur)).font(.caption2).foregroundStyle(.secondary)
+                    Text(PlanFormat.duration(dur)).font(.caption2).foregroundStyle(SportStyle.muted)
                 }
             }
             Text(w.title ?? w.sport ?? "Workout")
@@ -60,7 +60,7 @@ private struct TodayWorkoutView: View {
                 }
                 if let fuel = w.fuel {
                     Label(fuel, systemImage: "fork.knife")
-                        .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                        .font(.caption2).foregroundStyle(SportStyle.muted).lineLimit(1)
                 }
             } else if !w.profile.isEmpty {
                 WorkoutProfileChart(segments: w.profile, sportColor: color, height: 26)
@@ -71,15 +71,10 @@ private struct TodayWorkoutView: View {
 
     private var restView: some View {
         VStack(spacing: 4) {
-            Image(systemName: "moon.zzz.fill").foregroundStyle(.secondary)
+            Image(systemName: "moon.zzz.fill").foregroundStyle(SportStyle.muted)
             Text("Rest day").font(.caption).fontWeight(.semibold)
-            Text("Recover well").font(.caption2).foregroundStyle(.secondary)
+            Text("Recover well").font(.caption2).foregroundStyle(SportStyle.muted)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private func duration(_ seconds: Int) -> String {
-        let m = seconds / 60
-        return m >= 60 ? "\(m / 60)h \(m % 60)m" : "\(m)m"
     }
 }

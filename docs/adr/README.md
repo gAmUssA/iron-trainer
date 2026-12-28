@@ -94,4 +94,14 @@ convention existed (the greenfield build + the two shipped feature PRs).
 | [0069](0069-configurable-anthropic-endpoint.md) | Configurable Anthropic-compatible endpoint and model | Accepted |
 | [0070](0070-training-load-and-plan-rules.md) | Training load and plan rules | Accepted |
 | [0071](0071-ai-host-session-header.md) | Optional session header for the AI host | Accepted |
-| [0072](0072-quarkus-4.md) | Quarkus 4 and Jackson 3 | Proposed |
+| [0072](0072-ai-reply-limits.md) | Larger AI reply limit and checked sport names | Accepted |
+| [0073](0073-ci-builds-the-production-image.md) | CI builds and starts the production image | Accepted |
+| [0074](0074-browser-security-headers.md) | Browser security headers | Accepted |
+| [0076](0076-chart-code-loads-on-demand.md) | Chart code loads on demand | Accepted |
+| [0077](0077-self-hosted-fonts.md) | Fonts are served by the app | Accepted |
+| [0079](0079-saved-ai-race-day-plan.md) | The Nutrition tab reuses the last AI race-day plan | Accepted |
+| [0080](0080-attempt-limits-per-connecting-client.md) | Attempt limits count per connecting client | Accepted |
+| [0081](0081-device-names-after-the-sync-result.md) | A background Strava sync reports before it knows the device names | Accepted |
+| [0082](0082-activities-keyed-by-athlete-and-id.md) | Activities are keyed by athlete and id | Proposed |
+| [0083](0083-archive-import-skips-old-files.md) | Archive import does not read files older than the history limit | Accepted |
+| [0084](0084-quarkus-4.md) | Quarkus 4 and Jackson 3 | Proposed |

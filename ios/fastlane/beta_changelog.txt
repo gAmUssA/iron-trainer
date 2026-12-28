@@ -1,15 +1,17 @@
-Fixed: Apple Health data catches up after a break
+New: complete nights of sleep, and a faster start
 
-• If the app has not synced for a while, the next sync now reads everything since the last complete one, up to 180 days back. Before, it only ever sent the last 7 days, so a longer break left a permanent hole.
-• The first sync on this build reads the full 180 days and can take a little longer than usual. After that it goes back to small, quick syncs.
+• Fixed: a sync at night could shorten the night from a week earlier. Every sync now sends complete days only.
+• Repair: the first sync after this update sends your last 180 days once, which restores shortened nights that are still in Apple Health.
+• Today shows your readiness right away if it is already saved on the phone. Before, it waited for the server.
+• After Apple Health brings something new, readiness and the widgets update by themselves.
+
+Before you start
+Open this build for the first time while you are at home. If you are many time zones away, some nights could land on two dates. Pairing again at home fixes that.
 
 Test on device
-1. Open the app. If it asks, pair again with a fresh code from the web app.
-2. Settings → Apple Health: check that access is on, then tap "Sync now". It should finish without an error and update the last sync time.
-3. In the web app, open the recovery charts. The missing weeks should be filled in, and days you already had should look the same as before.
-4. Leave the app closed overnight. Last night's sleep should be in the web app the next morning.
-5. Today should show your current plan, also in airplane mode.
-
-Notes
-• Data older than 180 days is not read.
-• If the sync reports an error, send a screenshot of the Apple Health card.
+1. Open the app and wait for the first sync. In Settings, "last sync" should update without an error. This one takes longer than usual.
+2. In the web app, compare a few past nights with Apple Health. The hours should match.
+3. Close the app fully and open it again. Your readiness should appear almost at once.
+4. Turn on Airplane Mode and open the app. Today's readiness and plan should still be there.
+5. The next morning, check that last night's sleep has arrived and that the Readiness widget shows today's call.
+6. Sign out and pair again. No old readiness should show before the new data arrives.

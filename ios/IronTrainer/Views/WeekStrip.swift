@@ -20,7 +20,7 @@ struct WeekStrip: View {
         VStack(alignment: .leading, spacing: 4) {
             if let first = weeks[page ?? 0].first, let last = weeks[page ?? 0].last {
                 Text((first..<last).formatted(.interval.month(.abbreviated).day()))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(SportStyle.muted)
                     .padding(.horizontal, 8)
             }
             ScrollView(.horizontal) {
@@ -50,7 +50,7 @@ struct WeekStrip: View {
         return Button { onSelect(key) } label: {
             VStack(spacing: 4) {
                 Text(day, format: .dateTime.weekday(.narrow))
-                    .font(.caption2).foregroundStyle(.secondary)
+                    .font(.caption2).foregroundStyle(SportStyle.muted)
                 Text(day, format: .dateTime.day())
                     .font(.callout.weight(Calendar.current.isDateInToday(day) ? .bold : .regular))
                     .monospacedDigit()

@@ -89,12 +89,27 @@ extension ItwWorkout {
 
     /// The planned date ("YYYY-MM-DD") parsed to a local `Date` (midnight), if present.
     var plannedDate: Date? {
-        guard let date else { return nil }
-        let parts = date.split(separator: "-").compactMap { Int($0) }
+        date.flatMap(PlanFormat.day)
+    }
+}
+
+/// How plan dates and durations are read and shown, in the app and the widgets.
+enum PlanFormat {
+    /// Parses "YYYY-MM-DD" to local midnight.
+    static func day(_ iso: String) -> Date? {
+        let parts = iso.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3 else { return nil }
-        var comps = DateComponents()
-        comps.year = parts[0]; comps.month = parts[1]; comps.day = parts[2]
-        return Calendar.current.date(from: comps)
+        return Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+    }
+
+    /// "Thu, Dec 24"
+    static func dayText(_ iso: String) -> String {
+        day(iso)?.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) ?? iso
+    }
+
+    /// "45 min", "1 hr, 9 min"
+    static func duration(_ seconds: Int) -> String {
+        Duration.seconds(seconds).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated))
     }
 }
 
@@ -118,12 +133,7 @@ struct PlanFile: Codable {
         /// The race date parsed with the same local-calendar rule as
         /// `ItwWorkout.plannedDate`, so countdown math agrees with today-matching.
         var raceDay: Date? {
-            guard let raceDate else { return nil }
-            let parts = raceDate.split(separator: "-").compactMap { Int($0) }
-            guard parts.count == 3 else { return nil }
-            var comps = DateComponents()
-            comps.year = parts[0]; comps.month = parts[1]; comps.day = parts[2]
-            return Calendar.current.date(from: comps)
+            raceDate.flatMap(PlanFormat.day)
         }
     }
 

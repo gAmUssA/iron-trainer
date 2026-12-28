@@ -169,3 +169,9 @@ means widening that. If you choose to:
 Only do this on a network you trust, understand that there is no password in front
 of it, and change `SESSION_SECRET` to something private. It will also stop working
 whenever your laptop sleeps. The hosted version is the better route for phone use.
+
+If you put a reverse proxy in front of the app, add `CLIENT_IP_HEADER` to `.env` with the
+name of the header in which your proxy writes the client's address, for example
+`CLIENT_IP_HEADER=X-Real-IP`. The app limits failed pairing and admin login attempts per
+client, and without this setting everyone behind the proxy shares one count. Leave it out if
+there is no proxy.

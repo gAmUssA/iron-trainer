@@ -1,4 +1,4 @@
-# 0072: Quarkus 4 and Jackson 3
+# 0084: Quarkus 4 and Jackson 3
 
 - Status: Proposed
 - Date: 2026-12-24

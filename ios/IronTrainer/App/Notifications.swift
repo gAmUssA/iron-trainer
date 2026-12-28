@@ -26,7 +26,7 @@ enum Notifications {
         guard await ensureAuthorized() else { return false }
         let content = UNMutableNotificationContent()
         content.title = "Weekly Check-in"
-        content.body = "Fold in last week and adapt the next one — takes one tap."
+        content.body = "Review last week and adjust the next one."
         content.sound = .default
         var comps = DateComponents()
         comps.weekday = 2  // Monday
@@ -83,14 +83,13 @@ enum Notifications {
             let todays = plan.workouts.filter { $0.date == key }
             var lines: [String] = []
             if let w = todays.first {
-                let mins = (w.durationS ?? 0) / 60
                 let extra = todays.count > 1 ? " (+\(todays.count - 1) more)" : ""
-                lines.append("Today: \(w.title ?? w.sport ?? "Session")\(mins > 0 ? " · \(mins) min" : "")\(extra).")
+                lines.append("Today: \(w.title ?? w.sport ?? "Session")\(w.durationS.map { " · " + PlanFormat.duration($0) } ?? "")\(extra).")
                 if let fuel = FuelParser.fuelLine(from: w.description) {
                     lines.append(fuel)
                 }
             } else {
-                lines.append("Rest day — recovery is where the adaptation happens.")
+                lines.append("Rest day. Recovery is where the adaptation happens.")
             }
             if let raceDay {
                 let days = max(0, cal.dateComponents([.day], from: cal.startOfDay(for: day),

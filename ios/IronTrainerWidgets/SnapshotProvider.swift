@@ -18,12 +18,7 @@ struct SnapshotEntry: TimelineEntry {
     /// Days from this entry's date to the race, from the fixed race date —
     /// works even when the workout snapshot has gone stale.
     var daysToRace: Int? {
-        guard let raceDate = snapshot?.raceDate else { return nil }
-        let parts = raceDate.split(separator: "-").compactMap { Int($0) }
-        guard parts.count == 3 else { return nil }
-        var comps = DateComponents()
-        comps.year = parts[0]; comps.month = parts[1]; comps.day = parts[2]
-        guard let race = Calendar.current.date(from: comps) else { return nil }
+        guard let race = snapshot?.raceDate.flatMap(PlanFormat.day) else { return nil }
         return Calendar.current.dateComponents(
             [.day],
             from: Calendar.current.startOfDay(for: date),

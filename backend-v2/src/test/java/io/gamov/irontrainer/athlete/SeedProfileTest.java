@@ -60,7 +60,7 @@ class SeedProfileTest {
             assertNotNull(a.cssSwim);
             assertNotNull(a.updatedAt, "updated_at bumped");
             // recompute_tss ran: the bike ride now carries a TSS from the inferred FTP.
-            Activity bike = Activity.findById(950001L);
+            Activity bike = Activity.findById(new Activity.PK(aid, 950001L));
             assertNotNull(bike.tss, "activities re-costed after seeding");
             assertTrue(bike.tss > 0);
         });

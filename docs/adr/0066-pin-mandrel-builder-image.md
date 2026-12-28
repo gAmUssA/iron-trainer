@@ -1,6 +1,6 @@
 # 0066 — Pin the Mandrel native-build image by digest (2026-08-11)
 
-- **Status:** Accepted
+- **Status:** Accepted, extended by [0073](0073-ci-builds-the-production-image.md), which closes the gap below
 - **Bean:** 42u0 (high) · relates to [[backend-v2-railway-deploy]]
 
 ## Context

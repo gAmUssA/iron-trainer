@@ -1,6 +1,7 @@
 # 0056 — Admin console: password-gated ops + jobs view (2026-08-08)
 
 - **Status:** Accepted
+- **Superseded in part:** 0080 changes how `ClaimThrottle` identifies a client
 - **Beans:** gfb3 (slice 1 of admin epic 18n4)
 
 ## Context

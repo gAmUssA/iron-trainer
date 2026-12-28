@@ -27,13 +27,13 @@ struct ContentView: View {
                     TodayView(plan: plan) { path.append(PlanRoute.fullPlan(day: $0)) }
                 case let .scheduled(message):
                     ResultState(systemImage: "checkmark.circle.fill",
-                                tint: .green, message: message,
+                                tint: SportStyle.color(forLevel: "green"), message: message,
                                 primaryTitle: model.lastPlan != nil ? "Back to plan" : "Done",
-                                onPrimary: { model.lastPlan != nil ? model.backToPlan() : model.reset() },
-                                onSecondary: model.lastPlan != nil ? { model.reset() } : nil)
+                                onPrimary: model.reset,
+                                onSecondary: nil)
                 case let .failed(message):
                     ResultState(systemImage: "exclamationmark.triangle.fill",
-                                tint: .orange, message: message,
+                                tint: SportStyle.color(forLevel: "amber"), message: message,
                                 primaryTitle: model.lastWorkout != nil ? "Change date" : "Done",
                                 onPrimary: { model.lastWorkout != nil ? model.editWorkout() : model.reset() },
                                 onSecondary: model.lastWorkout != nil ? { model.reset() } : nil)
@@ -73,14 +73,20 @@ struct ContentView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { showingSettings = true } label: { Image(systemName: "gearshape") }
                         .accessibilityLabel("Settings")
+                        .tint(.primary)
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if auth.isSignedIn {
-                        Button { loadPlan() } label: { Image(systemName: "arrow.clockwise") }
+                        Button { loadPlan() } label: {
+                            if model.isRefreshing { ProgressView() } else { Image(systemName: "arrow.clockwise") }
+                        }
+                            .disabled(model.isRefreshing)
                             .accessibilityLabel("Refresh plan")
+                        .tint(.primary)
                     }
                     Button { showingPicker = true } label: { Image(systemName: "doc.badge.plus") }
                         .accessibilityLabel("Import workout file")
+                        .tint(.primary)
                 }
             }
             .fileImporter(isPresented: $showingPicker,
@@ -92,6 +98,7 @@ struct ContentView: View {
             }
             .sheet(isPresented: $showingSettings) { SettingsView() }
         }
+        .tint(SportStyle.accent)
     }
 
     private func loadPlan() {
@@ -126,18 +133,19 @@ private struct EmptyState: View {
 
     var body: some View {
         ContentUnavailableView {
-            Label("No workout yet", systemImage: "figure.run")
+            Label("No plan yet", systemImage: "figure.run")
         } description: {
             Text(notice ?? (signedIn
                  ? "Load your training plan from Iron Trainer, or open a .itw file."
-                 : "Connect to Iron Trainer to sync your plan, or open a .itw file (Files, Mail, AirDrop)."))
+                 : "Connect to Iron Trainer to sync your plan, or open a .itw file from Files, Mail or AirDrop."))
+                .foregroundStyle(SportStyle.muted)
         } actions: {
             if signedIn {
-                Button("Load my plan", action: onLoadPlan).buttonStyle(.borderedProminent)
+                Button("Load my plan", action: onLoadPlan).primaryActionButtonStyle()
             } else {
-                Button("Connect", action: onConnect).buttonStyle(.borderedProminent)
+                Button("Connect", action: onConnect).primaryActionButtonStyle()
             }
-            Button("Import .itw file", action: onImport).buttonStyle(.bordered)
+            Button("Import .itw file", action: onImport).buttonStyle(.bordered).controlSize(.large).tint(.primary)
         }
     }
 }
@@ -153,8 +161,8 @@ private struct ResultState: View {
         VStack(spacing: 16) {
             Image(systemName: systemImage).font(.system(size: 48)).foregroundStyle(tint)
             Text(message).multilineTextAlignment(.center).padding(.horizontal)
-            Button(primaryTitle, action: onPrimary).buttonStyle(.borderedProminent)
-            if let onSecondary { Button("Discard", action: onSecondary).buttonStyle(.bordered) }
+            Button(primaryTitle, action: onPrimary).primaryActionButtonStyle()
+            if let onSecondary { Button("Discard", action: onSecondary).buttonStyle(.bordered).controlSize(.large).tint(.primary) }
         }
         .padding()
     }

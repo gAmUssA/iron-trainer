@@ -11,6 +11,7 @@ import io.gamov.irontrainer.metrics.MetricsWrite;
 import io.gamov.irontrainer.plan.PlannedWorkout;
 import io.gamov.irontrainer.races.Races;
 import io.gamov.irontrainer.util.Params;
+import io.gamov.irontrainer.util.PyJson;
 import tools.jackson.databind.ObjectMapper;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import jakarta.inject.Inject;
@@ -41,6 +42,9 @@ public class NutritionResource {
 
     @Inject
     NutritionLlm llm;
+
+    @Inject
+    SavedRaceDay saved;
 
     @Inject
     ObjectMapper mapper;
@@ -80,12 +84,15 @@ public class NutritionResource {
                 a == null ? null : a.weeklyHoursTarget);
     }
 
+    /** The athlete's saved AI plan while its inputs are unchanged, else the deterministic plan.
+     * Never calls the model (ADR 0079). */
     @GET
     @Path("/race-day")
     public Map<String, Object> raceDay() {
         int aid = current.require();
         LOG.debugf("Nutrition race-day: athlete=%d", aid);
-        return assemble(aid).base();
+        RaceDayCtx ctx = assemble(aid);
+        return saved.find(aid, inputsHash(ctx)).orElse(ctx.base());
     }
 
     /** POST /api/nutrition/race-day/regenerate — LLM-generated timeline over the
@@ -101,7 +108,7 @@ public class NutritionResource {
         int aid = current.require();
         if (Params.boolOr(asyncParam, false)) {
             Map<String, Object> env = new LinkedHashMap<>();
-            env.put("job", jobs.submit(aid, "nutrition_regen", () -> regenerateRaceDay(aid)));
+            env.put("job", jobs.submit(aid, SavedRaceDay.JOB_KIND, () -> regenerateRaceDay(aid)));
             return env;
         }
         return regenerateRaceDay(aid);
@@ -114,7 +121,10 @@ public class NutritionResource {
             NutritionLlm.Result r = llm.generate(
                     json(ctx.profile()), json(ctx.race()), json(ctx.readiness()), json(ctx.base()));
             LOG.infof("Race-day nutrition regenerated with LLM: athlete=%d items=%d", aid, r.items().size());
-            return Nutrition.applyLlmTimeline(ctx.base(), r.summary(), r.items());
+            Map<String, Object> plan = Nutrition.applyLlmTimeline(ctx.base(), r.summary(), r.items());
+            plan.put(SavedRaceDay.GENERATED_AT, PyJson.utcNowIso());
+            plan.put(SavedRaceDay.HASH, inputsHash(ctx));
+            return plan;
         } catch (NutritionLlm.Unavailable e) {
             LOG.infof("Race-day nutrition: LLM unavailable (%s) — deterministic fallback.", e.getMessage());
             Map<String, Object> plan = ctx.base();
@@ -126,6 +136,10 @@ public class NutritionResource {
             plan.put("adjustments", adjustments);
             return plan;
         }
+    }
+
+    private String inputsHash(RaceDayCtx ctx) {
+        return saved.inputsHash(ctx.profile(), ctx.race(), ctx.readiness(), ctx.base());
     }
 
     /** The deterministic base plan + the inputs the LLM prompt needs (profile,

@@ -35,3 +35,5 @@ Checked on 2026-12-24:
 - The newest Hibernate ORM 8 is 8.0.0.CR3 and the newest Jakarta Persistence 4 is 4.0.0-M8. Neither is final.
 - The Quarkus 4.0 branch uses CR2. The main branch, which becomes 4.1, uses CR3.
 - quarkus-langchain4j 2.1.0.CR1 fixes the native build failure, so the workaround can go once 2.1 is final.
+
+Checked again on 2026-12-28: 4.0.2.1 is still the newest Quarkus platform and quarkus-langchain4j 2.1 is still a release candidate, so the hold stands. The branch was brought up to date with `main`, and its decision record became ADR 0084 because 0072 was taken.

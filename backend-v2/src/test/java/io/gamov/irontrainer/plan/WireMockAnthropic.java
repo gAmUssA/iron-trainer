@@ -14,16 +14,21 @@ import java.util.Map;
 public class WireMockAnthropic implements QuarkusTestResourceLifecycleManager {
 
     static final String KEY = "alt-host-key";
-    static final String MODEL = "alt-model";
+    public static final String MODEL = "alt-model";
     static final String SESSION_HEADER = "x-alt-session";
 
-    static WireMockServer wm;
+    public static WireMockServer wm;
 
     static void stubSeason() {
+        stubReply("{\"summary\":\"from alt host\",\"weeks\":[]}");
+    }
+
+    public static void stubReply(String json) {
+        String text = json.replace("\"", "\\\"").replace("\n", "\\n");
         wm.stubFor(post(urlPathEqualTo("/v1/messages")).willReturn(aResponse()
                 .withHeader("Content-Type", "application/json")
                 .withBody("{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"" + MODEL + "\","
-                        + "\"content\":[{\"type\":\"text\",\"text\":\"{\\\"summary\\\":\\\"from alt host\\\",\\\"weeks\\\":[]}\"}],"
+                        + "\"content\":[{\"type\":\"text\",\"text\":\"" + text + "\"}],"
                         + "\"stop_reason\":\"end_turn\",\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}")));
     }
 

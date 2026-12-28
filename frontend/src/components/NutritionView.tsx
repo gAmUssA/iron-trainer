@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type DailyNutrition, type RaceDayItem, type RaceDayPlan } from "../api";
+import { api, timeAgo, type DailyNutrition, type RaceDayItem, type RaceDayPlan } from "../api";
 
 const PHASE_COLOR: Record<string, string> = {
   pre_race: "var(--violet)",
@@ -143,7 +143,12 @@ export function NutritionView({
             )}
           </div>
 
-          {plan.llm_used && <div className="small muted" style={{ marginTop: 6 }}>AI-generated timeline · safety-validated</div>}
+          {plan.llm_used && (
+            <div className="small muted" style={{ marginTop: 6 }}>
+              AI-generated timeline · safety-validated
+              {plan.generated_at && ` · made ${timeAgo(plan.generated_at) ?? "just now"}`}
+            </div>
+          )}
 
           {plan.adjustments?.length > 0 && (
             <ul className="nut-adjustments">

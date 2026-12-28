@@ -170,6 +170,7 @@ export function ConnectCard({
       setMsg(
         `Imported ${r.parsed} activities (${r.with_streams} with power streams)` +
           (r.duplicates_removed ? ` · ${r.duplicates_removed} duplicates removed` : "") +
+          (r.pruned_old ? ` · ${r.pruned_old} older than retention pruned` : "") +
           (r.profile_seeded ? " · thresholds inferred" : "")
       );
       onSynced();

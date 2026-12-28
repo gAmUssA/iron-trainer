@@ -1,5 +1,6 @@
 package io.gamov.irontrainer.plan;
 
+import io.gamov.irontrainer.util.Errors;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import java.util.ArrayList;
@@ -24,6 +25,7 @@ public class PlanLlm {
     Optional<String> apiKey;
 
     static final String NO_KEY = "no-key";
+    private static final List<String> SPORTS = List.of("Swim", "Bike", "Run", "Brick", "Strength");
 
     public static final class Unavailable extends RuntimeException {
         public Unavailable(String message) {
@@ -47,7 +49,7 @@ public class PlanLlm {
         try {
             t = ai.adjust(profileJson, zonesJson, fitnessJson, io.gamov.irontrainer.util.PyJson.dumps(templateSeason));
         } catch (RuntimeException e) {
-            throw new Unavailable(e.toString());
+            throw new Unavailable(Errors.rootCause(e));
         }
         if (t == null) {
             throw new Unavailable("Model returned no season.");
@@ -87,7 +89,7 @@ public class PlanLlm {
         try {
             w = ai.generateWeek(weekJson, profileJson, contextJson);
         } catch (RuntimeException e) {
-            throw new Unavailable(e.toString());
+            throw new Unavailable(Errors.rootCause(e));
         }
         if (w == null || w.workouts() == null || w.workouts().isEmpty()) {
             throw new Unavailable("Model returned no workouts.");
@@ -101,9 +103,12 @@ public class PlanLlm {
             if (wo.date() == null || wo.date().isBlank() || wo.sport() == null || wo.sport().isBlank()) {
                 throw new Unavailable("LLM workout missing date/sport.");
             }
+            if (wo.sport().strip().equalsIgnoreCase("rest")) {
+                continue;
+            }
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("date", wo.date());
-            m.put("sport", wo.sport());
+            m.put("sport", canonicalSport(wo.sport()));
             m.put("title", wo.title());
             m.put("description", wo.description());
             m.put("intensity", wo.intensity());
@@ -113,7 +118,16 @@ public class PlanLlm {
             m.put("steps", convertSteps(wo.steps()));
             out.add(m);
         }
+        if (out.isEmpty()) {
+            throw new Unavailable("Model returned no workouts.");
+        }
         return out;
+    }
+
+    /** Session caps and activity matching look sports up by these exact names. */
+    private static String canonicalSport(String sport) {
+        return SPORTS.stream().filter(s -> s.equalsIgnoreCase(sport.strip())).findFirst()
+                .orElseThrow(() -> new Unavailable("LLM workout has an unknown sport: " + sport));
     }
 
     private static List<Map<String, Object>> convertSteps(List<PlanAi.Step> steps) {
