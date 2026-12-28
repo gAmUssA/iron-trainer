@@ -354,6 +354,7 @@ export interface DedupResult {
 export interface ImportResult {
   parsed: number;
   upserted: number;
+  /** Files older than the history limit are not read, so they are never counted here. */
   with_streams: number;
   pruned_old: number;
   total_activities: number;

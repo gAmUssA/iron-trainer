@@ -4,11 +4,13 @@ import io.gamov.irontrainer.activity.Activity;
 import io.gamov.irontrainer.util.Iso;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 /** Match completed activities to planned workouts — faithful port of
  * reconcile.match_workouts. Sets each PAST planned workout to completed (linking
@@ -36,15 +38,19 @@ public final class Reconcile {
         List<PlannedWorkout> workouts = PlannedWorkout.forPlan(aid, planId);
         List<Activity> acts = Activity.list(
                 "athleteId = ?1 and (isDuplicate = 0 or isDuplicate is null) order by startDate", aid);
-        Map<String, List<Activity>> bySport = new LinkedHashMap<>();
-        for (Activity a : acts) {
-            bySport.computeIfAbsent(a.sport, k -> new ArrayList<>()).add(a);
-        }
+        return match(workouts, acts, today, Iso::parseDate);
+    }
 
+    /** The matching itself. Expects workouts in (date, id) order and activities in
+     * start_date order: both orders decide ties. {@code parseDate} gives null for
+     * a value that is not a date. */
+    static Map<String, Object> match(List<PlannedWorkout> workouts, List<Activity> acts, LocalDate today,
+                                     Function<String, LocalDate> parseDate) {
+        Map<String, Map<Long, List<Activity>>> bySportAndDay = indexBySportAndDay(acts, parseDate);
         Set<Long> used = new HashSet<>();
         int completed = 0, skipped = 0, planned = 0;
         for (PlannedWorkout w : workouts) {
-            LocalDate wdate = Iso.parseDate(w.date);
+            LocalDate wdate = parseDate.apply(w.date);
             if (wdate == null) {
                 continue;
             }
@@ -56,7 +62,7 @@ public final class Reconcile {
                 planned++;
                 continue;
             }
-            Activity match = bestMatch(w, wdate, bySport, used);
+            Activity match = bestMatch(w, wdate, bySportAndDay, used);
             if (match != null) {
                 used.add(match.id);
                 w.status = "completed";
@@ -77,10 +83,28 @@ public final class Reconcile {
         return out;
     }
 
+    /** sport → epoch day → activities in the given order; unparseable dates are left out. */
+    private static Map<String, Map<Long, List<Activity>>> indexBySportAndDay(
+            List<Activity> acts, Function<String, LocalDate> parseDate) {
+        Map<String, Map<Long, List<Activity>>> index = new HashMap<>();
+        for (Activity a : acts) {
+            if (a.sport == null || !TRACKED.contains(a.sport)) {
+                continue;
+            }
+            LocalDate day = parseDate.apply(a.startDate);
+            if (day != null) {
+                index.computeIfAbsent(a.sport, k -> new HashMap<>())
+                        .computeIfAbsent(day.toEpochDay(), k -> new ArrayList<>(2)).add(a);
+            }
+        }
+        return index;
+    }
+
     /** The nearest unused activity (within ±1 day) that can fulfil the workout —
      * nearest day, then biggest TSS. Mirrors reconcile._best_match. */
     private static Activity bestMatch(PlannedWorkout w, LocalDate wdate,
-                                      Map<String, List<Activity>> bySport, Set<Long> used) {
+                                      Map<String, Map<Long, List<Activity>>> bySportAndDay,
+                                      Set<Long> used) {
         List<String> wanted = MATCHES.get(w.sport);
         if (wanted == null) {
             return null;
@@ -89,25 +113,22 @@ public final class Reconcile {
         int bestDiff = Integer.MAX_VALUE;
         double bestNegTss = Double.POSITIVE_INFINITY;
         for (String sport : wanted) {
-            for (Activity a : bySport.getOrDefault(sport, List.of())) {
-                if (used.contains(a.id)) {
-                    continue;
-                }
-                LocalDate adate = Iso.parseDate(a.startDate);
-                if (adate == null) {
-                    continue;
-                }
-                int diff = Math.abs((int) (adate.toEpochDay() - wdate.toEpochDay()));
-                if (diff > 1) {
-                    continue;
-                }
-                double negTss = -(a.tss == null ? 0.0 : a.tss);
-                // sort key (diff, -tss); strictly-less keeps the first on a tie
-                // (stable), matching Python's sorted()[0].
-                if (diff < bestDiff || (diff == bestDiff && negTss < bestNegTss)) {
-                    best = a;
-                    bestDiff = diff;
-                    bestNegTss = negTss;
+            Map<Long, List<Activity>> byDay = bySportAndDay.getOrDefault(sport, Map.of());
+            // Day before first: the start_date order that decides a tie.
+            for (int offset = -1; offset <= 1; offset++) {
+                int diff = Math.abs(offset);
+                for (Activity a : byDay.getOrDefault(wdate.toEpochDay() + offset, List.of())) {
+                    if (used.contains(a.id)) {
+                        continue;
+                    }
+                    double negTss = -(a.tss == null ? 0.0 : a.tss);
+                    // sort key (diff, -tss); strictly-less keeps the first on a tie
+                    // (stable), matching Python's sorted()[0].
+                    if (diff < bestDiff || (diff == bestDiff && negTss < bestNegTss)) {
+                        best = a;
+                        bestDiff = diff;
+                        bestNegTss = negTss;
+                    }
                 }
             }
         }

@@ -18,7 +18,8 @@ import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-/** GET /api/plan/compliance — planned-vs-actual per week + recent window.
+/** GET /api/plan/compliance — planned-vs-actual per week + recent window,
+ * and the same summary in POST /api/plan/reconcile.
  * Byte-parity vs FastAPI is gated by the Python contract test; this pins the
  * per-status math (completed/skipped/planned, matched-activity TSS/hours). */
 @QuarkusTest
@@ -148,10 +149,48 @@ class ComplianceResourceTest {
         assertEquals(0, read.activityEntities);
     }
 
+    @Test
+    void reconcileSummarisesOnlyTheMatchedActivitiesAndLoadsTheHistoryOnce() {
+        String token = newToken();
+        String d = LocalDate.now().minusDays(2).toString();
+        QuarkusTransaction.requiringNew().run(() -> {
+            int aid = athlete(token);
+            int other = athlete(newToken());
+            int planId = plan(aid, "active");
+            long id = 970_000_000L + aid * 100L;
+            activity(id + 1, aid, 55.0, 3600, 0, d);
+            activity(id + 2, aid, 99.0, 7200, 1, d);
+            activity(id + 3, other, 500.0, 36000, 0, d);
+            activity(id + 4, aid, 300.0, 18000, 0, "2024-01-01");
+            activity(id + 5, aid, 300.0, 18000, null, "2024-01-02");
+
+            workout(aid, planId, d, "Bike", "planned", 60.0, 3600, null);
+            workout(aid, planId, d, "Bike", "planned", 40.0, 3600, null);
+            // Reconcile leaves Strength as it is, so these keep a match that must count as zero.
+            workout(aid, planId, d, "Strength", "completed", 50.0, 3600, id + 2);
+            workout(aid, planId, d, "Strength", "completed", 50.0, 3600, id + 3);
+        });
+
+        Read read = read(token, "POST", "/api/plan/reconcile?use_llm=false");
+
+        assertEquals("{\"matched\":{\"completed\":1,\"skipped\":1,\"upcoming\":0},"
+                + "\"compliance\":{\"window_days\":21,\"planned_sessions\":4,\"completed_sessions\":3,"
+                + "\"skipped_sessions\":1,\"completion_rate\":0.75,\"planned_tss\":200,\"actual_tss\":55,"
+                + "\"load_ratio\":0.28},"
+                + "\"weeks_replanned\":[],\"replanned\":[],\"form_flag\":\"unknown\"}", read.body);
+        // The matching reads the athlete's three non-duplicate activities; the summary adds none.
+        assertEquals(3, read.activityEntities);
+        assertEquals(4, read.workoutEntities);
+    }
+
     private record Read(String body, long statements, long workoutEntities, long activityEntities) {}
 
-    /** One GET, with the statements it ran and the entities Hibernate loaded for it. */
     private static Read read(String token) {
+        return read(token, "GET", "/api/plan/compliance");
+    }
+
+    /** One request, with the statements it ran and the entities Hibernate loaded for it. */
+    private static Read read(String token, String method, String path) {
         Statistics stats = Athlete.getEntityManager().getEntityManagerFactory()
                 .unwrap(SessionFactory.class).getStatistics();
         boolean before = stats.isStatisticsEnabled();
@@ -159,7 +198,7 @@ class ComplianceResourceTest {
         try {
             stats.clear();
             String body = given().header("Authorization", "Bearer " + token)
-                    .when().get("/api/plan/compliance")
+                    .when().request(method, path)
                     .then().statusCode(200).extract().asString();
             return new Read(body, stats.getPrepareStatementCount(),
                     stats.getEntityStatistics(PlannedWorkout.class.getName()).getLoadCount(),
@@ -195,11 +234,16 @@ class ComplianceResourceTest {
     }
 
     private static void activity(long id, int athleteId, Double tss, Integer movingTime, Integer isDuplicate) {
+        activity(id, athleteId, tss, movingTime, isDuplicate, "2024-01-01");
+    }
+
+    private static void activity(long id, int athleteId, Double tss, Integer movingTime, Integer isDuplicate,
+                                 String date) {
         Activity a = new Activity();
         a.id = id;
         a.athleteId = athleteId;
         a.sport = "Bike";
-        a.startDate = "2024-01-01T08:00:00+00:00";
+        a.startDate = date + "T08:00:00+00:00";
         a.tss = tss;
         a.movingTime = movingTime;
         a.isDuplicate = isDuplicate;
@@ -208,11 +252,16 @@ class ComplianceResourceTest {
 
     private static void workout(int athleteId, int planId, String date, String status,
                                 Double plannedTss, Integer durationS, Long matchedId) {
+        workout(athleteId, planId, date, "Bike", status, plannedTss, durationS, matchedId);
+    }
+
+    private static void workout(int athleteId, int planId, String date, String sport, String status,
+                                Double plannedTss, Integer durationS, Long matchedId) {
         PlannedWorkout w = new PlannedWorkout();
         w.athleteId = athleteId;
         w.planId = planId;
         w.date = date;
-        w.sport = "Bike";
+        w.sport = sport;
         w.title = "Endurance ride";
         w.status = status;
         w.plannedTss = plannedTss;

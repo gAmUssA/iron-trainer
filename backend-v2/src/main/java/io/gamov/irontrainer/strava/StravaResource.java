@@ -257,7 +257,7 @@ public class StravaResource {
             }
             Map<String, Object> job = jobs.submit(aid, "import", () -> {
                 try {
-                    return sync.runImport(aid, StravaArchive.parse(tmp));
+                    return sync.importArchive(aid, tmp);
                 } finally {
                     deleteQuietly(tmp);
                 }
@@ -272,7 +272,7 @@ public class StravaResource {
             return env(job);
         }
         try {
-            return sync.runImport(aid, StravaArchive.parse(file.uploadedFile()));
+            return sync.importArchive(aid, file.uploadedFile());
         } catch (IllegalArgumentException e) {   // ValueError parity → 400
             throw new BadRequestException(e.getMessage());
         }
@@ -383,7 +383,9 @@ public class StravaResource {
      *
      * With ?async=1 the sync runs as a background job (kind "sync"); as in FastAPI
      * the connection check is NOT pre-run in async mode — a not-connected athlete
-     * gets a failed job, not a 409 (only the 401 auth gate is synchronous). */
+     * gets a failed job, not a 409 (only the 401 auth gate is synchronous). The job
+     * leaves missing device names to a follow-up "dedup" job; without async the one
+     * response is final, so the names come first. */
     @POST
     @Path("/sync")
     public Map<String, Object> syncActivities(@QueryParam("full") String fullParam,
@@ -393,7 +395,7 @@ public class StravaResource {
         // boolean coerces "1" to false).
         boolean full = Params.boolOr(fullParam, false);
         if (Params.boolOr(asyncParam, false)) {
-            return env(jobs.submit(aid, "sync", () -> sync.runSync(aid, full)));
+            return env(jobs.submit(aid, "sync", () -> sync.runSyncNamesLater(aid, full)));
         }
         return sync.runSync(aid, full);
     }
@@ -424,57 +426,15 @@ public class StravaResource {
         // synchronously even in async mode, matching FastAPI.
         String auth = fetch ? "Bearer " + tokens.validAccessToken(aid) : null;
         if (Params.boolOr(asyncParam, false)) {
-            return env(jobs.submit(aid, "dedup", () -> runDedup(aid, auth, fetch, limit)));
+            return env(jobs.submit(aid, "dedup", () -> dedupService.rerun(aid, auth, fetch, limit)));
         }
-        return runDedup(aid, auth, fetch, limit);
-    }
-
-    /** The dedup phases (external fetch outside tx; mark+rebuild in tx). Runs
-     * either inline or inside a background job; takes the pre-acquired auth token
-     * so the connection-guard 409 stays synchronous. */
-    private Map<String, Object> runDedup(int aid, String auth, boolean fetch, int limit) {
-        // Phase 1 (tx read): which clustered activities still need a device name.
-        List<Long> need = fetch
-                ? QuarkusTransaction.requiringNew().call(() ->
-                        Dedup.clusteredNeedingDevice(loadActs(aid)))
-                : List.of();
-        // Phase 2 (external, no tx): fetch the missing device names. limit=0 → all
-        // (FastAPI `max_fetches = limit or None`).
-        DedupService.DeviceFetch df = fetch
-                ? dedupService.resolveMissingDeviceNames(need, auth, limit == 0 ? null : limit)
-                : new DedupService.DeviceFetch(Map.of(), 0);
-        // Phase 2.5 (tx): cache fetched names before the finalize can fail.
-        dedupService.persistDeviceNames(aid, df.devices());
-        // Phase 3 (tx): mark duplicates (device-aware) → rebuild the PMC.
-        return QuarkusTransaction.requiringNew().call(() -> finalizeDedup(aid, df.fetched()));
+        return dedupService.rerun(aid, auth, fetch, limit);
     }
 
     /** The async response envelope: {"job": <job dict>}. */
     private static Map<String, Object> env(Map<String, Object> job) {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("job", job);
-        return out;
-    }
-
-    /** list_activities(include_duplicates=True) — ORDER BY start_date so the input
-     * order (and same-start_date tie-breaks) matches FastAPI. */
-    private static List<Activity> loadActs(int aid) {
-        return Activity.list("athleteId = ?1 order by startDate", aid);
-    }
-
-    private Map<String, Object> finalizeDedup(int aid, int deviceFetched) {
-        List<Activity> acts = loadActs(aid);   // device names already committed (phase 2.5)
-        Dedup.Result d = Dedup.markDuplicates(acts);
-        int metricsDays = MetricsWrite.rebuildMetrics(aid, acts);  // reuse the loaded list
-        int deviceRemaining = Dedup.countDeviceless(d.clusters());
-        LOG.infof("Dedup: athlete=%d clusters=%d duplicates=%d device_fetched=%d",
-                aid, d.clusters().size(), d.duplicates(), deviceFetched);
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("clusters", d.clusters().size());
-        out.put("duplicates", d.duplicates());
-        out.put("device_fetched", deviceFetched);
-        out.put("device_remaining", deviceRemaining);
-        out.put("metrics_days", metricsDays);
         return out;
     }
 }
