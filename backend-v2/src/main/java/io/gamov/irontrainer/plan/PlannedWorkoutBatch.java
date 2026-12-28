@@ -12,6 +12,8 @@ import org.hibernate.Session;
  * entity with a database-generated id: it sends one round trip per row. */
 final class PlannedWorkoutBatch {
 
+    private static final String LOCK_PLAN = "SELECT 1 FROM plan WHERE id = ? FOR UPDATE";
+
     private static final String DELETE =
             "DELETE FROM planned_workouts WHERE plan_id = ? AND date >= ? AND date <= ?";
 
@@ -47,6 +49,11 @@ final class PlannedWorkoutBatch {
     private static void delete(Connection connection, int planId, List<DateRange> ranges) throws SQLException {
         if (ranges.isEmpty()) {
             return;
+        }
+        // A delete cannot see rows another writer adds after it starts, so both would keep theirs.
+        try (PreparedStatement st = connection.prepareStatement(LOCK_PLAN)) {
+            st.setInt(1, planId);
+            st.execute();
         }
         try (PreparedStatement st = connection.prepareStatement(DELETE)) {
             for (DateRange r : ranges) {

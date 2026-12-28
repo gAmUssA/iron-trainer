@@ -1,6 +1,7 @@
 package io.gamov.irontrainer.plan;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -13,6 +14,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -78,6 +82,45 @@ class PlanWorkoutWriteTest {
                 AID, planId, "2026-01-12", "2026-01-18", List.of(workout("2026-01-14", "new"))));
 
         assertEquals(List.of("before", "after", "new"), stored(planId).stream().map(w -> w.title).toList());
+    }
+
+    /** Two check-ins at once re-plan the same week: the second waits, then replaces the first one's rows. */
+    @Test
+    void replacingAWeekTwiceAtOnceStoresItOnce() throws Exception {
+        int planId = PlanFixtures.athleteWithPlan(AID, "[]");
+        save(planId, List.of(workout("2026-01-14", "old")));
+        try (var threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<?> second = QuarkusTransaction.requiringNew().call(() -> {
+                replaceWeek(planId, "first");
+                Future<?> other = threads.submit(
+                        () -> QuarkusTransaction.requiringNew().run(() -> replaceWeek(planId, "second")));
+                awaitBlockedWriter(other);
+                return other;
+            });
+            second.get(10, TimeUnit.SECONDS);
+        }
+
+        assertEquals(List.of("second"), stored(planId).stream().map(w -> w.title).toList());
+    }
+
+    private static void replaceWeek(int planId, String title) {
+        PlannedWorkout.replaceWeek(AID, planId, "2026-01-12", "2026-01-18", List.of(workout("2026-01-14", title)));
+    }
+
+    /** Returns once another connection waits for a lock this transaction holds. */
+    private static void awaitBlockedWriter(Future<?> writer) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (System.nanoTime() < deadline) {
+            Object blocked = PlannedWorkout.getEntityManager().createNativeQuery("select exists (select 1"
+                    + " from pg_locks l where not l.granted and pg_backend_pid() = any(pg_blocking_pids(l.pid)))")
+                    .getSingleResult();
+            if ((Boolean) blocked) {
+                return;
+            }
+            assertFalse(writer.isDone(), "the second writer did not wait");
+            Thread.sleep(10);
+        }
+        throw new AssertionError("the second writer never waited for the first");
     }
 
     @Test
