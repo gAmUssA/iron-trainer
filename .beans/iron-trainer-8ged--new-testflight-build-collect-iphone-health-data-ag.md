@@ -5,7 +5,7 @@ status: in-progress
 type: task
 priority: high
 created_at: 2026-12-24T05:22:29Z
-updated_at: 2026-12-29T05:32:08Z
+updated_at: 2026-12-29T05:36:56Z
 ---
 
 The iPhone app is how sleep, HRV, resting heart rate, respiratory rate, wrist temperature, weight and VO2max reach Iron Trainer. It has not been used for a while. The last iOS commits are from 2026-08-16, and TestFlight builds stop opening 90 days after upload, so any build from then expired in November at the latest.
@@ -48,3 +48,5 @@ The owner asked for a new TestFlight build with #157, #172 and #177. The "What t
 On 2026-12-29 App Store Connect verified build 202612261953 as VALID and IN_BETA_TESTING internally. The en-US notes match beta_changelog.txt. No physical iPhone was available for the checks above.
 
 Local verification on 2026-12-29 passed 85 tests on iOS 27.0 and 85 on iOS 27.1 using the workflow step.
+
+The first hosted test build on dc72322 stopped during Swift type checking in SportStyleTests. Split the color calculations into typed steps, kept the contrast thresholds and verified all 85 tests again on the iOS 27.1 simulator.
