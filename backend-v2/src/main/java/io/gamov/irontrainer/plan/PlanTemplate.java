@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** Deterministic 70.3 plan structure (rules: ADR 0070, bricks: ADR 0084). Builds the season skeleton (phases, weekly volume ramp, recovery cadence) and
+/** Deterministic 70.3 plan structure (rules: ADR 0070, bricks: ADR 0085). Builds the season skeleton (phases, weekly volume ramp, recovery cadence) and
  * expands any week into concrete structured workouts with power/pace/HR targets
  * from the athlete's thresholds. Used as the offline fallback AND the structural
  * prior handed to the LLM. Pure; no I/O. */

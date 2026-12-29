@@ -104,4 +104,4 @@ convention existed (the greenfield build + the two shipped feature PRs).
 | [0081](0081-device-names-after-the-sync-result.md) | A background Strava sync reports before it knows the device names | Accepted |
 | [0082](0082-activities-keyed-by-athlete-and-id.md) | Activities are keyed by athlete and id | Proposed |
 | [0083](0083-archive-import-skips-old-files.md) | Archive import does not read files older than the history limit | Accepted |
-| [0084](0084-bricks-as-first-class-sessions.md) | Bricks are first-class plan sessions | Accepted |
+| [0085](0085-bricks-as-first-class-sessions.md) | Bricks are first-class plan sessions | Accepted |

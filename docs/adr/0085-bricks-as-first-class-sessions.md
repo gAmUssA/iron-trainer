@@ -1,4 +1,4 @@
-# 0084: Bricks are first-class plan sessions
+# 0085: Bricks are first-class plan sessions
 
 - Status: Accepted
 - Date: 2026-12-29
@@ -29,7 +29,7 @@ last two easy days still have to hold (ADR 0070).
 - Brick steps use bike power (or HR) and run pace (or HR). Distance is the run metres. TSS is
   the sum of the steps. The existing 4.5 hour brick cap still applies.
 - The week-replan prompt asks for that progression. If the model omits a required brick, puts
-  one on a recovery or race week, or places one in the last two days, the week falls back to
+  one on a recovery or race week, duplicates it, omits either leg or the open transition, gives inconsistent step durations, or places it outside the week or in the last two days, the week falls back to
   the template.
 - ZWO export of a brick keeps the bike power steps and drops the transition and the run, so
   TrainingPeaks still gets a ride. FIT, ITW and matching stay on the existing Brick consumers.

@@ -200,21 +200,48 @@ public final class PlanValidator {
             if (!"Brick".equals(String.valueOf(w.get("sport")))) {
                 continue;
             }
+            if (hasBrick || recovery || raceWeek || !hasBrickLegs(w)) return false;
             hasBrick = true;
-            if (recovery || raceWeek) {
+            if (!(w.get("date") instanceof String date)) return false;
+            LocalDate day;
+            try {
+                day = LocalDate.parse(date);
+            } catch (java.time.format.DateTimeParseException invalid) {
                 return false;
             }
-            if (raceDate != null && w.get("date") instanceof String d) {
-                long daysToRace = raceDate.toEpochDay() - LocalDate.parse(d).toEpochDay();
-                if (daysToRace <= 2) {
-                    return false;
-                }
-            }
+            if (day.isBefore(weekStart) || !day.isBefore(weekStart.plusDays(7))
+                    || raceDate != null && !day.isBefore(raceDate.minusDays(2))) return false;
         }
         if (recovery || raceWeek || "taper".equals(phase)) {
             return true;
         }
         return hasBrick;
+    }
+
+    private static boolean hasBrickLegs(Map<String, Object> workout) {
+        if (!(workout.get("steps") instanceof List<?> steps)
+                || !(workout.get("duration_s") instanceof Number duration)) return false;
+        boolean bike = false;
+        boolean transition = false;
+        boolean run = false;
+        long seconds = 0;
+        for (Object item : steps) {
+            if (!(item instanceof Map<?, ?> step) || !(step.get("duration_s") instanceof Number length)
+                    || length.intValue() <= 0 || !(step.get("target") instanceof Map<?, ?> target)) return false;
+            seconds += length.intValue();
+            Object type = target.get("type");
+            if ("open".equals(type)) {
+                if (!bike || transition) return false;
+                transition = true;
+            } else if (!transition && ("power".equals(type) || "hr".equals(type))) {
+                bike = true;
+            } else if (transition && ("pace".equals(type) || "hr".equals(type))) {
+                run = true;
+            } else {
+                return false;
+            }
+        }
+        return run && seconds == duration.longValue();
     }
 
     private static boolean truthy(Object v) {

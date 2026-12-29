@@ -42,7 +42,13 @@ class PlanBrickReplanTest {
         String weekStart = loadingWeekStart();
         WireMockAnthropic.stubReply("{\"workouts\":["
                 + "{\"date\":\"" + weekStart + "\",\"sport\":\"Brick\",\"title\":\"Coach brick\","
-                + "\"durationSec\":5400,\"steps\":[]}"
+                + """
+                  "durationSec":5400,"steps":[
+                    {"type":"steady","durationSec":4680,"target":{"type":"power","low":130,"high":165,"unit":"W"}},
+                    {"type":"rest","durationSec":120,"target":{"type":"open"}},
+                    {"type":"steady","durationSec":600,"target":{"type":"pace","low":330,"high":360,"unit":"sec_per_km"}}
+                  ]}
+                  """.stripTrailing()
                 + "]}");
 
         given().when().post("/api/plan/replan-week?week_start=" + weekStart).then()

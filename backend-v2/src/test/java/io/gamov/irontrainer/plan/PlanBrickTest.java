@@ -127,6 +127,23 @@ class PlanBrickTest {
     }
 
     @Test
+    void rejectEmptyDuplicateOrUndatedBricks() {
+        var week = week("2026-04-06", "build", false);
+        var session = brick(PlanTemplate.expandWeek(week, PROFILE, null));
+        assertFalse(PlanValidator.brickRulesHold(List.of(session, session), week, null));
+        var invalid = new java.util.LinkedHashMap<>(session);
+        invalid.put("steps", List.of());
+        assertFalse(PlanValidator.brickRulesHold(List.of(invalid), week, null));
+        invalid.put("steps", steps(session).reversed());
+        assertFalse(PlanValidator.brickRulesHold(List.of(invalid), week, null));
+        invalid.put("steps", steps(session));
+        for (String date : List.of("invalid", "2026-04-05", "2026-04-13")) {
+            invalid.put("date", date);
+            assertFalse(PlanValidator.brickRulesHold(List.of(invalid), week, null));
+        }
+    }
+
+    @Test
     void weekPromptRequiresBrickProgressionToRacePace() throws Exception {
         var method = PlanAi.class.getMethod("generateWeek", String.class, String.class, String.class);
         String prompt = String.join("\n", method.getAnnotation(SystemMessage.class).value());

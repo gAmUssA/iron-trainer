@@ -5,7 +5,7 @@ status: completed
 type: task
 priority: normal
 created_at: 2026-07-14T20:11:12Z
-updated_at: 2026-12-29T06:35:43Z
+updated_at: 2026-12-29T06:40:54Z
 parent: iron-trainer-9gjv
 ---
 
@@ -36,7 +36,7 @@ Ensure the AI planner explicitly schedules brick sessions (bike straight into ru
 - Saturday long rides on loading and taper weeks are now Brick sessions: bike, a 2-minute transition, then a run. The run grows from 10 min easy in base to 30 min at 70.3 goal pace in peak.
 - Recovery weeks, race week and the last two days before the race stay without bricks. Session count stays at six.
 - The week-replan prompt asks for that progression. A model week that skips or misplaces a brick falls back to the template.
-- ZWO export of a brick keeps the bike power steps. ADR 0084 records the rule.
-- Full backend suite: 596 tests, 0 failures.
+- ZWO export of a brick keeps the bike power steps. ADR 0085 records the rule.
+- Full backend suite passed 597 tests after adding regression coverage for duplicate, empty, reversed and out-of-week bricks.
 
 PR: https://github.com/gAmUssA/iron-trainer/pull/198
