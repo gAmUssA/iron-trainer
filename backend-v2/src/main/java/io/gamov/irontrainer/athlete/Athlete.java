@@ -21,6 +21,9 @@ public class Athlete extends PanacheEntityBase {
 
     public String name;
 
+    @Column(name = "readiness_claim_day")
+    public java.time.LocalDate readinessClaimDay;
+
     @Column(name = "strava_athlete_id")
     public Long stravaAthleteId;
 

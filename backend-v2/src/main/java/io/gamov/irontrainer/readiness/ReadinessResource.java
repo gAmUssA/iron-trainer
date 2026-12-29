@@ -22,7 +22,10 @@ public class ReadinessResource {
 
     @GET
     public Map<String, Object> today() {
-        int aid = current.require();
+        return compute(current.require(), null);
+    }
+
+    static Map<String, Object> compute(int aid, LocalDate day) {
         List<Map<String, Object>> metrics = new ArrayList<>();
         for (MetricDaily m : MetricDaily.<MetricDaily>list("athleteId = ?1 order by date", aid)) {
             metrics.add(m.toRow());  // shared model_dump() shape (see MetricDaily.toRow)
@@ -38,7 +41,15 @@ public class ReadinessResource {
             r.put("rhr_bpm", dr.rhrBpm);
             recovery.add(r);
         }
-        LocalDate today = Readiness.today();
-        return Readiness.compute(metrics, recovery, today, IntensitySessions.middleHeavyReason(aid, today));
+        LocalDate today = day == null ? Readiness.today() : day;
+        String intensityReason = IntensitySessions.middleHeavyReason(aid, today);
+        var result = Readiness.compute(metrics, recovery, today, intensityReason);
+        // The dashboard tolerates a two-day recovery gap. Never notify
+        // with a reason or downgrade derived from a previous night.
+        if (day != null && recovery.stream().noneMatch(r -> day.toString().equals(r.get("date")))
+                && !result.equals(Readiness.compute(metrics, List.of(), today, intensityReason))) {
+            return Map.of("status", "stale_recovery");
+        }
+        return result;
     }
 }

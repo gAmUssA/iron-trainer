@@ -109,3 +109,13 @@ athlete; deployed, it's scoped to the logged-in athlete.
 
 - **Next:** "Open in Workout app" action; richer interval repeats; auto-refresh
   the plan after re-plans; token rotation UI.
+
+## Daily readiness
+
+Pair an iPhone, enable **Settings → Daily readiness**, allow notifications and pick a local time. The default is 06:30. Allow Background App Refresh. The call and reason may appear in lock-screen previews. This switch is independent of the 06:45 morning brief.
+
+The phone checks during the first 30 minutes after the chosen time. iOS controls background execution, so delivery can be late or absent. The phone needs a network connection and the [readiness alert endpoint](../docs/adr/0084-daily-readiness-alert.md). Sign-out and re-pairing turn off the alert.
+
+### Physical iPhone check
+
+Use a test athlete with WHOOP connected, enough recent training history and an active plan. Disable the separate morning brief. Set readiness to 05:00 and an alarm for 05:30. Leave the phone locked overnight without force-quitting the app. Record the actual arrival time, compare the call and first reason with Today, then reopen the app and move the time forward within the same day. Confirm there is no second alert. Repeat on a planned rest day and with a failed or unscored WHOOP sync. Expect silence in both cases. The simulator cannot establish overnight wake reliability.

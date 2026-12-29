@@ -9,6 +9,9 @@ struct SettingsView: View {
     @AppStorage(DistanceUnit.storageKey) private var unit: DistanceUnit = .km
     @AppStorage("checkinReminderEnabled") private var checkinReminder = false
     @AppStorage(Notifications.briefEnabledKey) private var morningBrief = false
+    @AppStorage(ReadinessAlerts.enabledKey) private var readinessEnabled = false
+    @AppStorage(ReadinessAlerts.minuteKey) private var readinessMinute = ReadinessAlerts.defaultMinute
+    @State private var denied = false
     @State private var ingestToken: IngestToken?
     @State private var ingestBusy = false
     @State private var ingestError: String?
@@ -117,6 +120,43 @@ struct SettingsView: View {
                     header("Notifications")
                 } footer: {
                     note("The reminder comes on Mondays at 8:00. The morning brief comes daily at 6:45 with the day's session, fuel and race countdown.")
+                }
+
+                Section {
+                    Toggle("Daily readiness", isOn: $readinessEnabled)
+                        .disabled(!auth.isSignedIn)
+                        .onChange(of: readinessEnabled) { _, enabled in
+                            if enabled {
+                                Task {
+                                    let allowed = await Notifications.ensureAuthorized()
+                                    guard readinessEnabled else { return }
+                                    denied = !allowed
+                                    readinessEnabled = allowed
+                                    ReadinessAlerts.shared.changed()
+                                }
+                            } else {
+                                ReadinessAlerts.shared.changed()
+                            }
+                        }
+                    if readinessEnabled {
+                        DatePicker("Local time", selection: Binding(
+                            get: { AlertTime(minute: readinessMinute).target(on: .now) ?? .now },
+                            set: { date in
+                                let calendar = Calendar.current
+                                readinessMinute = calendar.component(.hour, from: date) * 60
+                                    + calendar.component(.minute, from: date)
+                                ReadinessAlerts.shared.changed()
+                            }
+                        ), displayedComponents: .hourAndMinute)
+                    }
+                } footer: {
+                    if denied {
+                        note("Allow notifications for Iron Trainer in iPhone Settings.")
+                    } else if !auth.isSignedIn {
+                        note("Connect to Iron Trainer to get your readiness call on training days.")
+                    } else {
+                        note("Get the call and reason on training days with fresh WHOOP data. Allow Background App Refresh. If iOS wakes the app more than 30 minutes late, it skips the alert.")
+                    }
                 }
 
                 Section {
