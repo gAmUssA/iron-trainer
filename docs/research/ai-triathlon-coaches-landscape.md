@@ -52,7 +52,7 @@ ACWR monitoring, hard guardrails — describes what we already shipped.
 
 ### 1. 80/20 intensity distribution — the one clear gap
 
-> Shipped by session in `w04c` ([ADR 0084](../adr/0084-session-intensity-distribution.md)). Minute-level zones were
+> Shipped by session in `w04c` ([ADR 0086](../adr/0086-session-intensity-distribution.md)). Minute-level zones were
 > assessed there and not built.
 
 Two of their projects compute weekly polarised-training distribution. **We do not.**

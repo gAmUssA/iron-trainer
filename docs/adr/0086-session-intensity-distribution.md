@@ -1,4 +1,4 @@
-# 0084: Weekly intensity distribution by session
+# 0086: Weekly intensity distribution by session
 
 - Status: Accepted
 - Date: 2026-12-29

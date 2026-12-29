@@ -61,7 +61,7 @@ more rigorous.
 Not now. The decision is "slow the easy days down", and A supports it. B mostly corrects interval
 sessions, which A can read as moderate. Correct 80/20 training then reads as 20% moderate at most, half
 of what the readiness reason needs. B costs one Strava stream request per activity, new storage and a
-slow backfill. ADR 0084 says when to look again.
+slow backfill. ADR 0086 says when to look again.
 
 ## Summary of Changes
 
@@ -71,4 +71,4 @@ slow backfill. ADR 0084 says when to look again.
 - Readiness adds a reason after three full middle-heavy weeks in a row. It does not change the call.
 - Fitness tab: the Intensity Distribution card, with the 75 to 85% easy target, replaces Intensity Mix.
   The Today banner lists every reason.
-- Decisions and thresholds: ADR 0084, which supersedes item 4 of ADR 0011.
+- Decisions and thresholds: ADR 0086, which supersedes item 4 of ADR 0011.

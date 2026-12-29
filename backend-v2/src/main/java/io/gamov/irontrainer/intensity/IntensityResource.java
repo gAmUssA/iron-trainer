@@ -16,7 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** GET /api/metrics/intensity-distribution: easy / moderate / hard sessions per week (ADR 0084). */
+/** GET /api/metrics/intensity-distribution: easy / moderate / hard sessions per week (ADR 0086). */
 @Path("/api/metrics/intensity-distribution")
 public class IntensityResource {
 

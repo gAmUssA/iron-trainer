@@ -1,4 +1,4 @@
-/** Weekly easy / moderate / hard split by session (ADR 0084). */
+/** Weekly easy / moderate / hard split by session (ADR 0086). */
 export interface IntensitySplitWeek {
   week_start: string;
   in_progress: boolean;

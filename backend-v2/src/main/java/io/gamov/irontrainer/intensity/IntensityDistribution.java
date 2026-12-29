@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Weekly easy / moderate / hard split by session (rules and thresholds: ADR 0084). Pure functions. */
+/** Weekly easy / moderate / hard split by session (rules and thresholds: ADR 0086). Pure functions. */
 public final class IntensityDistribution {
 
     private IntensityDistribution() {}
