@@ -12,6 +12,7 @@ struct TodayView: View {
     @State private var checkinState: CheckinState = .idle
     @State private var story: [String]?
     @State private var askingFeel = false
+    @State private var showingTests = false
 
     var body: some View {
         let todayKey = Self.isoDay(.now)
@@ -73,6 +74,19 @@ struct TodayView: View {
                 // token while UserDefaults lost the server URL (seen live when
                 // reinstalling) — don't render a button that can't run.
                 if auth.isSignedIn && auth.serverURL != nil {
+                    Button { showingTests = true } label: {
+                        HStack {
+                            Label("Schedule a fitness test", systemImage: "stopwatch")
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.caption).foregroundStyle(.tertiary)
+                        }
+                        .padding(14)
+                        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
                     Button(action: { askingFeel = true }) {
                         HStack {
                             Label(checkinState == .running ? "Checking in…" : "Weekly Check-in",
@@ -107,6 +121,11 @@ struct TodayView: View {
             CheckinFeelSheet { feel in
                 askingFeel = false
                 runCheckin(feel: feel)
+            }
+        }
+        .sheet(isPresented: $showingTests) {
+            if let server = auth.serverURL, let bearer = auth.bearer {
+                FitnessTestsSheet(source: PlanNetworkSource(baseURL: server, bearer: bearer))
             }
         }
         .task { await resumeActiveCheckin() }

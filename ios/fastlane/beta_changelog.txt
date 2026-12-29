@@ -1,17 +1,13 @@
-New: complete nights of sleep, and a faster start
+New: schedule fitness tests, and a daily readiness alert
 
-• Fixed: a sync at night could shorten the night from a week earlier. Every sync now sends complete days only.
-• Repair: the first sync after this update sends your last 180 days once, which restores shortened nights that are still in Apple Health.
-• Today shows your readiness right away if it is already saved on the phone. Before, it waited for the server.
-• After Apple Health brings something new, readiness and the widgets update by themselves.
-
-Before you start
-Open this build for the first time while you are at home. If you are many time zones away, some nights could land on two dates. Pairing again at home fixes that.
+• Schedule a fitness test: at the bottom of Today you can add an FTP, run threshold or swim CSS test to your plan. Enter the results in the web app.
+• A test you schedule stays in the plan when the weekly check-in changes the week.
+• Daily readiness: in Settings, choose a time for a notification with today's call. It comes only on training days with fresh WHOOP data.
 
 Test on device
-1. Open the app and wait for the first sync. In Settings, "last sync" should update without an error. This one takes longer than usual.
-2. In the web app, compare a few past nights with Apple Health. The hours should match.
-3. Close the app fully and open it again. Your readiness should appear almost at once.
-4. Turn on Airplane Mode and open the app. Today's readiness and plan should still be there.
-5. The next morning, check that last night's sleep has arrived and that the Readiness widget shows today's call.
-6. Sign out and pair again. No old readiness should show before the new data arrives.
+1. On Today, tap "Schedule a fitness test". You should see the bike, run and swim tests.
+2. Pick one, choose a day this week and tap "Add to plan". The day should show it in the full plan.
+3. Open the test in the plan and send it to your Apple Watch.
+4. Run the weekly check-in. The test should still be there.
+5. In Settings, turn on Daily readiness and allow notifications. Set a time shortly after you wake up on a training day.
+6. The next morning, check that one alert arrives and that it matches Today. iOS can deliver it late or skip it.
