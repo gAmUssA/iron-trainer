@@ -36,7 +36,7 @@ enum NetworkError: LocalizedError {
     }
 }
 
-private func authedRequest(_ url: URL, bearer: String) -> URLRequest {
+func authedRequest(_ url: URL, bearer: String) -> URLRequest {
     var req = URLRequest(url: url)
     req.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
     req.setValue("application/json", forHTTPHeaderField: "Accept")

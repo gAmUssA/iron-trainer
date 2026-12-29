@@ -105,6 +105,12 @@ Beyond file import, the app can pull your plan straight from the server:
 Pairing works in both modes: with `AUTH_REQUIRED` off it pairs to the default
 athlete; deployed, it's scoped to the logged-in athlete.
 
+## Fitness tests
+
+**Today → Schedule a fitness test** lists the FTP, run threshold (LTHR) and swim CSS tests with the date of
+the last one. Pick a day and the test joins your plan, so it can go to the Apple Watch like any workout.
+Enter the results in the web app.
+
 ## Roadmap
 
 - **Next:** "Open in Workout app" action; richer interval repeats; auto-refresh

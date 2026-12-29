@@ -63,6 +63,14 @@ plan sessions show a **TEST** badge. Units reused exactly (W / bpm / sec-km / se
   (editable in the form); swim has no prefill. Noted as future (stream parsing).
 - "Due" is a 5-week (35-day) threshold within the 4–6 week guidance.
 
+## Update 2026-12-29
+
+- The iPhone app can schedule a test too (**Today → Schedule a fitness test**). It reads `GET /api/tests`
+  and calls the same `POST /api/tests/{slug}/schedule`. Results are still entered in the web app.
+- Re-planning a week, or rebuilding future weeks after new thresholds, keeps tests the athlete scheduled.
+  Before, it deleted them. `intensity = "test"` is the mark, and planner output may not use it.
+  Generating a whole new plan still starts without tests.
+
 ## Implementation notes
 
 Backend: `app/fitness_tests.py` (catalog + `compute` + `to_workout`),
