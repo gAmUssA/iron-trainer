@@ -1,11 +1,11 @@
 ---
 # iron-trainer-qmdb
 title: 'Planner: bricks as first-class sessions'
-status: in-progress
+status: completed
 type: task
 priority: normal
 created_at: 2026-07-14T20:11:12Z
-updated_at: 2026-12-29T06:35:16Z
+updated_at: 2026-12-29T06:35:43Z
 parent: iron-trainer-9gjv
 ---
 
@@ -28,7 +28,7 @@ Ensure the AI planner explicitly schedules brick sessions (bike straight into ru
 - [x] Keep export and matching consumers compatible
 - [x] Tests for generated plans, validation, prompt and fallbacks
 - [x] ADR, docs, bean summary
-- [ ] Checks, commit, push, open PR
+- [x] Checks, commit, push, open PR
 
 
 ## Summary of Changes
@@ -38,3 +38,5 @@ Ensure the AI planner explicitly schedules brick sessions (bike straight into ru
 - The week-replan prompt asks for that progression. A model week that skips or misplaces a brick falls back to the template.
 - ZWO export of a brick keeps the bike power steps. ADR 0084 records the rule.
 - Full backend suite: 596 tests, 0 failures.
+
+PR: https://github.com/gAmUssA/iron-trainer/pull/198
