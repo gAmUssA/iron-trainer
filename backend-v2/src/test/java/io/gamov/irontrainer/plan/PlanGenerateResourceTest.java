@@ -47,7 +47,7 @@ class PlanGenerateResourceTest {
                 // (bean gy48 models a rest interval); other sports stay 3 steps.
                 .body("workouts[0].steps.size()", equalTo(4))
                 .body("workouts[0].steps[2].type", equalTo("rest"))
-                .body("workouts.sport", org.hamcrest.Matchers.hasItem("Brick"));
+                .body("workouts.sport", hasItem("Brick"));
     }
 
     @Test
