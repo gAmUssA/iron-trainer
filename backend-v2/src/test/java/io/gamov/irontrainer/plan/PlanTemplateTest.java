@@ -230,10 +230,11 @@ class PlanTemplateTest {
     void cappedSessionStaysConsistentAndWeekTotalsMatch() {
         List<Map<String, Object>> raw = PlanTemplate.expandWeek(week(16, "build"), PROFILE, null);
         List<Map<String, Object>> capped = PlanValidator.capWeekWorkouts(raw).workouts();
-        Map<String, Object> ride = capped.get(4);
-        assertEquals(4 * 3600, ride.get("duration_s"));
-        assertEquals(4 * 3600, sum(steps(ride), "duration_s"), 3);
-        assertTrue(((Number) ride.get("planned_tss")).doubleValue()
+        Map<String, Object> brick = capped.get(4);
+        assertEquals("Brick", brick.get("sport"));
+        assertEquals((int) (4.5 * 3600), brick.get("duration_s"));
+        assertEquals((int) (4.5 * 3600), sum(steps(brick), "duration_s"), 3);
+        assertTrue(((Number) brick.get("planned_tss")).doubleValue()
                 < ((Number) raw.get(4).get("planned_tss")).doubleValue());
 
         Map<String, Object> totals = new java.util.LinkedHashMap<>(week(16, "build"));

@@ -27,6 +27,10 @@ public class ZwoExport {
                 int dur = step.path("duration_s").asInt(0);
                 if (dur <= 0) continue;
                 JsonNode t = step.path("target");
+                // A brick's run and transition steps are not bike power; leave them out of the ZWO.
+                if ("Brick".equals(w.sport) && !"power".equals(t.path("type").asText())) {
+                    continue;
+                }
                 double lo = 0.6, hi = 0.6;
                 if ("power".equals(t.path("type").asText())
                         && t.path("low").asDouble(0) > 0 && t.path("high").asDouble(0) > 0) {
