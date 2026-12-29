@@ -265,6 +265,11 @@ public class PlanResource {
                 workouts = null;
             }
         }
+        if (workouts != null && !PlanValidator.brickRulesHold(workouts, ctx.week, ctx.raceDate)) {
+            LOG.info("Week adapt: LLM week missed brick rules — deterministic template.");
+            workouts = null;
+            llmUsed = false;
+        }
         if (workouts == null) {
             workouts = PlanTemplate.expandWeek(ctx.week, ctx.profile, ctx.raceDate);
         }

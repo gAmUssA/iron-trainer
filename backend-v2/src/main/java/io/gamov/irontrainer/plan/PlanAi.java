@@ -56,7 +56,13 @@ public interface PlanAi {
             the athlete's thresholds. Name the HR zone in the description (e.g. 'Z2 \
             endurance'). Total duration should match the week's target_hours. Adapt to \
             the athlete's current state in the context. Set sport to exactly one of Swim, \
-            Bike, Run, Brick or Strength, and leave rest days out. Output the workouts as \
+            Bike, Run, Brick or Strength, and leave rest days out. A Brick is one session: \
+            bike straight into run, with bike power or HR steps, an open transition, then \
+            run pace or HR steps. On a loading week that is not recovery, include one Brick \
+            after the long ride. Progress it: base is a short easy run off the bike, build \
+            lengthens that run, peak is a race-simulation brick at 70.3 goal pace, and the \
+            first taper week may keep a short race-pace brick. No Brick in a recovery week, \
+            race week, or the last two days before the race. Output the workouts as \
             structured JSON.""")
     @UserMessage("""
             Week skeleton: {week}

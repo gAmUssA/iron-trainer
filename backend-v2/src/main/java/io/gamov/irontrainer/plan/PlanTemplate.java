@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** Deterministic 70.3 plan structure (rules: ADR 0070). Builds the season skeleton (phases, weekly volume ramp, recovery cadence) and
+/** Deterministic 70.3 plan structure (rules: ADR 0070, bricks: ADR 0084). Builds the season skeleton (phases, weekly volume ramp, recovery cadence) and
  * expands any week into concrete structured workouts with power/pace/HR targets
  * from the athlete's thresholds. Used as the offline fallback AND the structural
  * prior handed to the LLM. Pure; no I/O. */
@@ -49,6 +49,8 @@ public final class PlanTemplate {
     static final double MAX_WEEKLY_GROWTH = 1.06;
     static final double MIN_BASE_HOURS = 4.0;
     private static final double MIN_SESSION_H = 0.3;
+    static final int BRICK_TRANSITION_S = 120;
+    private static final int MIN_BRICK_BIKE_S = 1200;
 
     static LocalDate mondayOf(LocalDate d) {
         return d.minusDays(d.getDayOfWeek().getValue() - 1L);
@@ -124,10 +126,10 @@ public final class PlanTemplate {
             return "Recovery week: reduced volume, keep frequency, easy intensity.";
         }
         return switch (phase) {
-            case "base" -> "Aerobic base: long easy sessions, swim technique, build durability.";
-            case "build" -> "Add threshold work on bike/run; longer rides; open-water if possible.";
-            case "peak" -> "Race-specific: 70.3 effort bricks, biggest long ride, race nutrition.";
-            case "taper" -> "Sharpen and freshen: cut volume, keep short race-pace efforts.";
+            case "base" -> "Aerobic base: long easy sessions, swim technique, short easy bricks.";
+            case "build" -> "Add threshold work on bike/run; longer rides; bricks off the long ride.";
+            case "peak" -> "Race-specific: 70.3 effort bricks at goal pace, biggest long ride, race nutrition.";
+            case "taper" -> "Sharpen and freshen: cut volume, keep a short race-pace brick.";
             default -> "";
         };
     }
@@ -162,10 +164,13 @@ public final class PlanTemplate {
                     continue;
                 }
                 if (daysToRace <= 2) {
-                    slot = new Slot(s.sport(), s.dow(), Math.min(s.hours(), 0.5), "endurance", "Easy " + s.sport().toLowerCase(Locale.ROOT));
+                    // Last two days stay short and easy; a brick that close to race day becomes a spin.
+                    String sport = "Brick".equals(s.sport()) ? "Bike" : s.sport();
+                    slot = new Slot(sport, s.dow(), Math.min(s.hours(), 0.5), "endurance",
+                            "Easy " + sport.toLowerCase(Locale.ROOT));
                 }
             }
-            workouts.add(workout(slot, wd, profile));
+            workouts.add(workout(slot, wd, profile, phase));
         }
         return workouts;
     }
@@ -177,13 +182,40 @@ public final class PlanTemplate {
     private static List<Slot> trainingWeek(double hours, boolean recovery, String phase) {
         double swimH = hours * SWIM_SPLIT, bikeH = hours * BIKE_SPLIT, runH = hours * RUN_SPLIT;
         String hard = recovery ? "endurance" : (("build".equals(phase) || "peak".equals(phase)) ? "threshold" : "tempo");
-        return List.of(
-                new Slot("Swim", 1, swimH * 0.45, "endurance", "Technique + aerobic swim"),
-                new Slot("Bike", 1, bikeH * 0.30, hard, "Bike intervals"),
-                new Slot("Run", 2, runH * 0.35, hard, "Run quality session"),
-                new Slot("Swim", 3, swimH * 0.55, recovery ? "endurance" : "threshold", "Swim CSS set"),
-                new Slot("Bike", 5, bikeH * 0.70, "endurance", "Long endurance ride"),
-                new Slot("Run", 6, runH * 0.65, "endurance", "Long run"));
+        double longRideH = bikeH * 0.70;
+        double longRunH = runH * 0.65;
+        List<Slot> week = new ArrayList<>();
+        week.add(new Slot("Swim", 1, swimH * 0.45, "endurance", "Technique + aerobic swim"));
+        week.add(new Slot("Bike", 1, bikeH * 0.30, hard, "Bike intervals"));
+        week.add(new Slot("Run", 2, runH * 0.35, hard, "Run quality session"));
+        week.add(new Slot("Swim", 3, swimH * 0.55, recovery ? "endurance" : "threshold", "Swim CSS set"));
+        if (recovery) {
+            week.add(new Slot("Bike", 5, longRideH, "endurance", "Long endurance ride"));
+            week.add(new Slot("Run", 6, longRunH, "endurance", "Long run"));
+            return week;
+        }
+        BrickSpec brick = brickSpec(phase);
+        double runOffH = brick.runS() / 3600.0;
+        week.add(new Slot("Brick", 5, longRideH + runOffH + BRICK_TRANSITION_S / 3600.0,
+                brick.sessionIntensity(), brick.title()));
+        week.add(new Slot("Run", 6, Math.max(MIN_SESSION_H, longRunH - runOffH), "endurance", "Long run"));
+        return week;
+    }
+
+    /** Run-off duration and intensities for a loading or taper brick. */
+    record BrickSpec(int runS, String bikeIntensity, String runIntensity, String title) {
+        String sessionIntensity() {
+            return "tempo".equals(bikeIntensity) || "tempo".equals(runIntensity) ? "tempo" : "endurance";
+        }
+    }
+
+    static BrickSpec brickSpec(String phase) {
+        return switch (phase == null ? "build" : phase) {
+            case "base" -> new BrickSpec(600, "endurance", "endurance", "Easy transition brick");
+            case "peak" -> new BrickSpec(1800, "tempo", "tempo", "Race-simulation brick");
+            case "taper" -> new BrickSpec(900, "tempo", "tempo", "Race-pace brick");
+            default -> new BrickSpec(1200, "endurance", "tempo", "Brick off the bike");
+        };
     }
 
     /** Race week, counted back from race day. No session is longer than an hour. */
@@ -204,9 +236,61 @@ public final class PlanTemplate {
         }
     }
 
-    private static Map<String, Object> workout(Slot s, LocalDate date, Map<String, Object> profile) {
+    private static Map<String, Object> workout(Slot s, LocalDate date, Map<String, Object> profile, String phase) {
+        if ("Brick".equals(s.sport())) {
+            return brickWorkout(s, date, profile, phase);
+        }
         int durS = (int) (Math.max(s.hours(), MIN_SESSION_H) * 3600);
         List<Segment> segments = segments(s.sport(), s.intensity(), durS);
+        return workoutMap(s, date, profile, durS, segments, s.sport());
+    }
+
+    /** Bike straight into run: power on the bike, pace on the run, open transition. */
+    private static Map<String, Object> brickWorkout(Slot s, LocalDate date, Map<String, Object> profile, String phase) {
+        BrickSpec spec = brickSpec(phase);
+        int durS = (int) (Math.max(s.hours(), MIN_SESSION_H) * 3600);
+        int runS = spec.runS();
+        int bikeS = durS - runS - BRICK_TRANSITION_S;
+        if (bikeS < MIN_BRICK_BIKE_S) {
+            runS = Math.max(300, durS - BRICK_TRANSITION_S - MIN_BRICK_BIKE_S);
+            bikeS = Math.max(0, durS - runS - BRICK_TRANSITION_S);
+        }
+        int warm = Math.min(bikeS, Math.max(300, (int) (bikeS * 0.15)));
+        int bikeMain = Math.max(0, bikeS - warm);
+        List<BrickSegment> parts = new ArrayList<>();
+        parts.add(new BrickSegment("Bike", new Segment("warmup", warm, "endurance")));
+        if (bikeMain > 0) {
+            parts.add(new BrickSegment("Bike", new Segment("steady", bikeMain, spec.bikeIntensity())));
+        }
+        parts.add(new BrickSegment("Bike", new Segment("rest", BRICK_TRANSITION_S, null)));
+        parts.add(new BrickSegment("Run", new Segment("steady", runS, spec.runIntensity())));
+        int used = parts.stream().mapToInt(p -> p.segment().durationS()).sum();
+        if (used < durS) {
+            parts.add(new BrickSegment("Run", new Segment("cooldown", durS - used, "endurance")));
+        }
+
+        Map<String, Object> wo = new LinkedHashMap<>();
+        wo.put("date", date.toString());
+        wo.put("sport", "Brick");
+        wo.put("title", s.title());
+        wo.put("description", describeBrick(s.title(), spec, profile));
+        wo.put("intensity", spec.sessionIntensity());
+        wo.put("duration_s", durS);
+        wo.put("distance_m", brickDistance(parts, profile));
+        wo.put("planned_tss", brickTss(parts));
+        List<Map<String, Object>> steps = new ArrayList<>();
+        for (BrickSegment p : parts) {
+            steps.add(step(p.segment().type(), p.segment().durationS(),
+                    target(p.sport(), p.segment().intensity(), profile)));
+        }
+        wo.put("steps", steps);
+        return wo;
+    }
+
+    private record BrickSegment(String sport, Segment segment) {}
+
+    private static Map<String, Object> workoutMap(Slot s, LocalDate date, Map<String, Object> profile,
+                                                 int durS, List<Segment> segments, String sport) {
         Map<String, Object> wo = new LinkedHashMap<>();
         wo.put("date", date.toString());
         wo.put("sport", s.sport());
@@ -214,14 +298,42 @@ public final class PlanTemplate {
         wo.put("description", describe(s.title(), s.intensity(), profile));
         wo.put("intensity", s.intensity());
         wo.put("duration_s", durS);
-        wo.put("distance_m", distance(s.sport(), segments, profile));
-        wo.put("planned_tss", plannedTss(s.sport(), segments));
+        wo.put("distance_m", distance(sport, segments, profile));
+        wo.put("planned_tss", plannedTss(sport, segments));
         List<Map<String, Object>> steps = new ArrayList<>();
         for (Segment g : segments) {
-            steps.add(step(g.type(), g.durationS(), target(s.sport(), g.intensity(), profile)));
+            steps.add(step(g.type(), g.durationS(), target(sport, g.intensity(), profile)));
         }
         wo.put("steps", steps);
         return wo;
+    }
+
+    private static String describeBrick(String title, BrickSpec spec, Map<String, Object> profile) {
+        String bike = describe("Bike", spec.bikeIntensity(), profile);
+        String run = describe("Run off the bike", spec.runIntensity(), profile);
+        return title + ": bike straight into run. " + bike + " " + run;
+    }
+
+    private static double brickTss(List<BrickSegment> parts) {
+        double tss = 0;
+        for (BrickSegment p : parts) {
+            Segment g = p.segment();
+            if (g.intensity() != null) {
+                tss += g.durationS() / 3600.0
+                        * Math.pow(ifFor(g.intensity()), Metrics.tssExponent(p.sport())) * 100;
+            }
+        }
+        return Py.round(tss, 1);
+    }
+
+    private static Double brickDistance(List<BrickSegment> parts, Map<String, Object> profile) {
+        List<Segment> run = new ArrayList<>();
+        for (BrickSegment p : parts) {
+            if ("Run".equals(p.sport())) {
+                run.add(p.segment());
+            }
+        }
+        return distance("Run", run, profile);
     }
 
     private static String describe(String title, String intensity, Map<String, Object> profile) {

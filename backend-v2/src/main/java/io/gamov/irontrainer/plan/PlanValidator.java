@@ -1,6 +1,7 @@
 package io.gamov.irontrainer.plan;
 
 import io.gamov.irontrainer.util.Py;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -185,6 +186,35 @@ public final class PlanValidator {
         }
         week.put("target_hours", Py.round(seconds / 3600, 1));
         week.put("target_tss", Py.round(tss, 0));
+    }
+
+    /** Loading weeks need a brick; recovery weeks and the last two days do not. */
+    static boolean brickRulesHold(List<Map<String, Object>> workouts, Map<String, Object> week,
+                                  LocalDate raceDate) {
+        boolean recovery = truthy(week.get("is_recovery"));
+        String phase = week.get("phase") instanceof String p ? p : "build";
+        LocalDate weekStart = week.get("week_start") instanceof String ws ? LocalDate.parse(ws) : null;
+        boolean raceWeek = PlanTemplate.isRaceWeek(weekStart, raceDate);
+        boolean hasBrick = false;
+        for (Map<String, Object> w : workouts) {
+            if (!"Brick".equals(String.valueOf(w.get("sport")))) {
+                continue;
+            }
+            hasBrick = true;
+            if (recovery || raceWeek) {
+                return false;
+            }
+            if (raceDate != null && w.get("date") instanceof String d) {
+                long daysToRace = raceDate.toEpochDay() - LocalDate.parse(d).toEpochDay();
+                if (daysToRace <= 2) {
+                    return false;
+                }
+            }
+        }
+        if (recovery || raceWeek || "taper".equals(phase)) {
+            return true;
+        }
+        return hasBrick;
     }
 
     private static boolean truthy(Object v) {
