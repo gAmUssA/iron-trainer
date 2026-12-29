@@ -1,11 +1,11 @@
 ---
 # iron-trainer-zxeb
 title: Daily readiness push — the call is worthless if it is read after training
-status: todo
+status: in-progress
 type: feature
 priority: normal
 created_at: 2026-08-24T19:30:25Z
-updated_at: 2026-08-24T19:55:40Z
+updated_at: 2026-12-29T06:30:24Z
 parent: iron-trainer-flnw
 ---
 
@@ -35,9 +35,9 @@ load ratio fine, but you're digging a hole." That text already exists in
   rather than something confidently wrong — related to [[iron-trainer-00ww]].
 
 ## Todo
-- [ ] APNs plumbing + device token registration (check what the iOS app already has)
-- [ ] Scheduled job producing the daily call, guarded on data freshness
-- [ ] Per-athlete send time in Settings
+- [x] Choose local delivery with a server freshness check over APNs and device tokens. See [ADR 0084](../docs/adr/0084-daily-readiness-alert.md).
+- [x] Request a background refresh and claim a fresh call at delivery time, at most once per local training day
+- [x] Opt-in local time in Settings, reset on account changes
 - [ ] Verify on a real device with a real 05:30 alarm, not the simulator
 
 
@@ -67,3 +67,9 @@ different consequences:
 
 Decide this deliberately rather than by whichever gets built first. The freshness
 guard is the crux — see [[iron-trainer-00ww]].
+
+## Summary of Changes
+
+The paired phone requests a local refresh at the chosen time and checks while active. The server checks the active plan, latest WHOOP job and scored wake date, then claims the date once per athlete. The phone displays the returned call and reason immediately. ADR 0084 describes the timing and delivery trade-offs.
+
+The simulator showed Daily readiness enabled at 05:30 using a fixture. All 88 iOS tests passed. No physical iPhone was available in xcdevice. The overnight trial remains open with steps in [the iOS guide](../ios/README.md#physical-iphone-check).

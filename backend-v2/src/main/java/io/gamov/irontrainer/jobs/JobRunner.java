@@ -49,6 +49,25 @@ public class JobRunner {
      * work runs OUTSIDE request scope — it must take the athlete explicitly and
      * manage its own transactions (it does: sync/dedup/regen all do). */
     public Map<String, Object> submit(int athleteId, String kind, Supplier<Object> work) {
+        var dict = enqueue(athleteId, kind);
+        if (!dict.containsKey("already_running")) {
+            Integer jobId = (Integer) dict.get("id");
+            Thread.ofVirtual().name("job-" + kind + "-" + jobId).start(() -> run(jobId, work, false));
+        }
+        return dict;
+    }
+
+    /** Keep synchronous callers in the same failure history and deduplication
+     * boundary as scheduled jobs, while preserving their return value and errors. */
+    public <T> T runNow(int athleteId, String kind, Supplier<T> work) {
+        var dict = enqueue(athleteId, kind);
+        if (dict.containsKey("already_running")) {
+            throw new jakarta.ws.rs.WebApplicationException("Job already running", 409);
+        }
+        return run((Integer) dict.get("id"), work, true);
+    }
+
+    private Map<String, Object> enqueue(int athleteId, String kind) {
         Map<String, Object> dict;
         synchronized (submitLock) {
             Job existing = QuarkusTransaction.requiringNew()
@@ -75,7 +94,6 @@ public class JobRunner {
         }
         Integer jobId = (Integer) dict.get("id");
         LOG.infof("Job submitted: id=%d kind=%s athlete=%d", jobId, kind, athleteId);
-        Thread.ofVirtual().name("job-" + kind + "-" + jobId).start(() -> run(jobId, work));
         return dict;
     }
 
@@ -86,7 +104,7 @@ public class JobRunner {
                 athleteId, kind, ACTIVE).firstResult();
     }
 
-    private void run(Integer jobId, Supplier<Object> work) {
+    private <T> T run(Integer jobId, Supplier<T> work, boolean propagateFailure) {
         long startNanos = System.nanoTime();
         transition(jobId, j -> {
             j.status = "running";
@@ -94,7 +112,7 @@ public class JobRunner {
         });
         LOG.debugf("Job running: id=%d", jobId);
         try {
-            Object result = work.get();
+            T result = work.get();
             // Serialize the result for the job row. Only backend-v2 reads result_json
             // (it parses it), so compact JSON is fine — see ADR 0061.
             String resultJson = PyJson.dumps(result);
@@ -104,6 +122,7 @@ public class JobRunner {
                 j.finishedAt = PyJson.utcNowIso();
             });
             LOG.infof("Job succeeded: id=%d (%dms)", jobId, elapsedMs(startNanos));
+            return result;
         } catch (Exception e) {
             // toString() over getMessage(): never null (messageless exceptions
             // like NPE would persist a null error) and includes the class.
@@ -116,6 +135,8 @@ public class JobRunner {
             // WARN WITH the throwable so the stack trace reaches the logs; the
             // exception is expected control flow (job failed), not an app crash.
             LOG.warnf(e, "Job failed: id=%d (%dms): %s", jobId, elapsedMs(startNanos), detail);
+            if (propagateFailure) throw e;
+            return null;
         }
     }
 

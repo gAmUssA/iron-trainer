@@ -54,6 +54,23 @@ final class LatestRecoveryTests: XCTestCase {
         }
     }
 
+    func testAlertClaimUsesLocalZoneAndNeverFallsBackToAnOldAnswer() async {
+        serve(#"{"day":"2026-12-29","readiness":{"status":"ok","call":"easy","reasons":["Deep fatigue"]}}"#) { request in
+            XCTAssertEqual(request.httpMethod, "POST")
+            XCTAssertEqual(request.url?.path, "/api/metrics/readiness/alert")
+            XCTAssertEqual(request.url?.query, "zone=America/New_York")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer t")
+            XCTAssertEqual(request.cachePolicy, .reloadIgnoringLocalCacheData)
+        }
+        let answer = await source.claimReadinessAlert(zone: "America/New_York")
+        XCTAssertEqual(answer?.message(on: "2026-12-29")?.body, "Deep fatigue")
+        for status in [204, 401, 500] {
+            serve("", status: status)
+            let silent = await source.claimReadinessAlert(zone: "America/New_York")
+            XCTAssertNil(silent)
+        }
+    }
+
     func testAsksTheServerForASingleRow() async {
         var requested: URLRequest?
         serve(#"{"days":[{"date":"2026-07-13","sleep_h":7.5,"hrv_ms":60.0,"rhr_bpm":48.0}]}"#) {
