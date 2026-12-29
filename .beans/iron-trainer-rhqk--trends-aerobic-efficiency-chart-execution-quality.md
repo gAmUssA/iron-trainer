@@ -5,7 +5,7 @@ status: completed
 type: feature
 priority: normal
 created_at: 2026-07-14T20:11:12Z
-updated_at: 2026-12-29T06:41:28Z
+updated_at: 2026-12-29T07:17:13Z
 parent: iron-trainer-udbc
 ---
 
@@ -27,3 +27,5 @@ As an athlete I want to see my pace at a fixed heart rate trending over weeks (a
 - Sessions that averages cannot judge are shown as not judged, with the reason. That includes swims and most tempo sessions of the plan template.
 - Drift needs in-session heart rate, which is not stored. Follow-up: iron-trainer-b4ir.
 - Paces no longer round to :60, for example 7:60/mi.
+
+- The combined suite covers generated bricks as ungraded mixed sessions. All 657 backend and 19 frontend tests passed.

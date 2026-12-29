@@ -186,6 +186,13 @@ class ExecutionQualityTest {
                         String r = result(sport, seconds, easy, steps);
                         assertTrue(r.equals("too_easy") || r.equals("unknown"), sport + " at " + easy + ": " + r);
                     }
+                    if ("Brick".equals(sport)) {
+                        assertNull(PlannedRange.weightedPower(steps));
+                        assertNull(PlannedRange.pace(steps));
+                        assertEquals("unknown", result(sport, seconds, 250, steps));
+                        asPrescribed.merge(w.get("intensity") + " Brick unknown", 1, Integer::sum);
+                        continue;
+                    }
                     PlannedRange range = run ? PlannedRange.pace(steps) : PlannedRange.weightedPower(steps);
                     String r = result(sport, seconds, (range.low() + range.high()) / 2, steps);
                     asPrescribed.merge(w.get("intensity") + " " + sport + " " + r, 1, Integer::sum);
@@ -193,7 +200,8 @@ class ExecutionQualityTest {
             }
         }
         assertEquals(Map.of("threshold Run on_target", 3, "threshold Bike on_target", 3,
-                "tempo Run on_target", 1, "tempo Run unknown", 2, "tempo Bike unknown", 3), asPrescribed);
+                "tempo Run on_target", 1, "tempo Run unknown", 2, "tempo Bike unknown", 3,
+                "tempo Brick unknown", 3), asPrescribed);
     }
 
     @Test
