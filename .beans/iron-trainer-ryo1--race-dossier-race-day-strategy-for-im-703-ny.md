@@ -13,4 +13,4 @@ As an athlete I want a researched course dossier for IRONMAN 70.3 NY (course, co
 
 ## Reasons for Scrapping
 
-IRONMAN 70.3 New York took place on 2026-09-26, so there is nothing left to prepare. The next planned race is IRONMAN 70.3 Ohrid on 2027-06-20. A finished New York plan exists on the unmerged branch docs/race-plan-70.3-ny (docs/race/70.3-new-york-2026-plan.md) and its method can be reused for Ohrid.
+IRONMAN 70.3 New York took place on 2026-09-26, so there is nothing left to prepare. The next planned race is IRONMAN 70.3 Ohrid on 2027-06-20. A finished New York plan is in docs/race/70.3-new-york-2026-plan.md, and its method can be reused for Ohrid.
