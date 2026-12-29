@@ -1,6 +1,6 @@
 # ADR 0011 — Trends page: insights instead of sparklines
 
-**Status:** Accepted · 2026-07-06
+**Status:** Accepted · 2026-07-06 · item 4 superseded by [0086](0086-session-intensity-distribution.md)
 
 ## Context
 

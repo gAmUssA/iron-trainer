@@ -106,3 +106,4 @@ convention existed (the greenfield build + the two shipped feature PRs).
 | [0083](0083-archive-import-skips-old-files.md) | Archive import does not read files older than the history limit | Accepted |
 | [0084](0084-daily-readiness-alert.md) | Daily readiness alerts | Accepted |
 | [0085](0085-bricks-as-first-class-sessions.md) | Bricks are first-class plan sessions | Accepted |
+| [0086](0086-session-intensity-distribution.md) | Weekly intensity distribution by session | Accepted |
