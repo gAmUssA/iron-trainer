@@ -89,6 +89,38 @@ class ReadinessTest {
         assertTrue(Readiness.storyLine(out).startsWith("Today's call: GO HARD. "));
     }
 
+    @Test
+    void intensityReasonLeadsAGreenCallWithoutChangingIt() {
+        Map<String, Object> out = Readiness.compute(flat(400, 0.0, 42), List.of(), TODAY, "Too much middle.");
+        assertEquals("hard", out.get("call"));
+        assertEquals("green", out.get("level"));
+        assertEquals("Too much middle.", reasons(out).get(0));
+        assertTrue(reasons(out).get(1).startsWith("Load is steady"));
+        assertEquals("Today's call: GO HARD. Too much middle.", Readiness.storyLine(out));
+    }
+
+    @Test
+    void intensityReasonFollowsTheReasonForAnEasierCall() {
+        Map<String, Object> out = Readiness.compute(flat(400, -30.0, 42), List.of(), TODAY, "Too much middle.");
+        assertEquals("easy", out.get("call"));
+        assertEquals(2, reasons(out).size());
+        assertTrue(reasons(out).get(0).startsWith("Deep fatigue"));
+        assertEquals("Too much middle.", reasons(out).get(1));
+
+        List<Map<String, Object>> rec = recovery(5.0, 60.0, 46.0, 7.5, 60.0, 46.0, 0);
+        Map<String, Object> tired = Readiness.compute(flat(400, 0.0, 42), rec, TODAY, "Too much middle.");
+        assertEquals("easy", tired.get("call"));
+        assertEquals("Too much middle.", reasons(tired).get(2));
+    }
+
+    @Test
+    void intensityReasonIsLeftOutWhenThereIsNoCall() {
+        Map<String, Object> out = Readiness.compute(flat(400, 0.0, 7), List.of(), TODAY, "Too much middle.");
+        assertEquals("insufficient_data", out.get("status"));
+        assertEquals(1, reasons(out).size());
+        assertTrue(reasons(out).get(0).startsWith("Not enough training history"));
+    }
+
     /** 10 baseline days (sleep/hrv/rhr) ending the day before `latest`, plus a
      * latest row `latestAgo` days ago with its own values. Mirrors the shape
      * repo.recent_recovery() feeds compute(). */

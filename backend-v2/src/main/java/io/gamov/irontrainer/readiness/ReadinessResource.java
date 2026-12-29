@@ -1,10 +1,12 @@
 package io.gamov.irontrainer.readiness;
 
 import io.gamov.irontrainer.auth.CurrentAthlete;
+import io.gamov.irontrainer.intensity.IntensitySessions;
 import io.gamov.irontrainer.metrics.MetricDaily;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -36,6 +38,7 @@ public class ReadinessResource {
             r.put("rhr_bpm", dr.rhrBpm);
             recovery.add(r);
         }
-        return Readiness.compute(metrics, recovery, null);
+        LocalDate today = Readiness.today();
+        return Readiness.compute(metrics, recovery, today, IntensitySessions.middleHeavyReason(aid, today));
     }
 }

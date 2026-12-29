@@ -1,7 +1,6 @@
 import { memo, useCallback, useMemo, useState } from "react";
 import {
   Area,
-  Bar,
   CartesianGrid,
   ComposedChart,
   DefaultZIndexes,
@@ -18,9 +17,8 @@ import { useUnits, paceInUnit } from "../units";
 import { dotPaths, lineAnimation, sessionSeries, type Dated } from "../chartData";
 import { COLORS, chart } from "../chartTheme";
 import { WeeklyVolumeChart } from "./Dashboards";
+import { IntensityDistributionCard } from "./IntensityDistributionCard";
 import { RangePicker } from "./RangePicker";
-
-const IF_COLORS = { easy: "var(--ok)", endurance: "var(--swim)", tempo: "var(--bike)", hard: "var(--bad)", unknown: "var(--dim)" };
 
 // ── Freshness banner ──────────────────────────────────────────────────────────
 function FreshnessBanner({
@@ -143,39 +141,6 @@ const SportTrendChart = memo(function SportTrendChart({
   );
 });
 
-// ── Weekly intensity mix ──────────────────────────────────────────────────────
-const IntensityMixChart = memo(function IntensityMixChart({ weeks }: { weeks: Trends["insights"]["intensity_weeks"] }) {
-  const data = weeks.map((w) => ({ week: w.week_start.slice(5), ...w }));
-  return (
-    <div className="card">
-      <h2 className="card-title">Intensity Mix</h2>
-      <div className="card-sub">
-        Weekly hours by session intensity. Most volume should be easy/endurance, quality on top
-      </div>
-      <ResponsiveContainer width="100%" height={300}>
-        <ComposedChart data={data} margin={{ top: 14, right: 16, left: 0, bottom: 0 }}>
-          <CartesianGrid stroke={chart.grid} vertical={false} />
-          <XAxis dataKey="week" tick={chart.tick} stroke={chart.grid} minTickGap={20} />
-          <YAxis width="auto" tick={chart.tick} stroke={chart.grid} />
-          <Tooltip contentStyle={chart.tooltip} cursor={{ fill: "rgba(128,128,128,0.12)" }} />
-          <Bar dataKey="easy" stackId="i" fill={IF_COLORS.easy} />
-          <Bar dataKey="endurance" stackId="i" fill={IF_COLORS.endurance} />
-          <Bar dataKey="tempo" stackId="i" fill={IF_COLORS.tempo} />
-          <Bar dataKey="hard" stackId="i" fill={IF_COLORS.hard} />
-          <Bar dataKey="unknown" stackId="i" fill={IF_COLORS.unknown} radius={[2, 2, 0, 0]} />
-        </ComposedChart>
-      </ResponsiveContainer>
-      <div className="chart-legend">
-        <span><span className="sw" style={{ background: IF_COLORS.easy }} />Easy &lt;0.70 IF</span>
-        <span><span className="sw" style={{ background: IF_COLORS.endurance }} />Endurance 0.70–0.85</span>
-        <span><span className="sw" style={{ background: IF_COLORS.tempo }} />Tempo 0.85–0.95</span>
-        <span><span className="sw" style={{ background: IF_COLORS.hard }} />Hard ≥0.95</span>
-        <span><span className="sw" style={{ background: IF_COLORS.unknown }} />No IF data</span>
-      </div>
-    </div>
-  );
-});
-
 // ── CTL trajectory to race day ────────────────────────────────────────────────
 const CtlTrajectoryCard = memo(function CtlTrajectoryCard({ pmc, traj }: { pmc: PmcDay[]; traj: NonNullable<Trends["insights"]["ctl_trajectory"]> }) {
   type Pt = { date: string; ctl: number | null; proj: number | null };
@@ -287,7 +252,7 @@ export function TrendsView({
 
       <div className="grid-2">
         <WeeklyVolumeChart weeks={weekly} />
-        <IntensityMixChart weeks={ins.intensity_weeks} />
+        <IntensityDistributionCard refresh={trends} />
       </div>
     </>
   );

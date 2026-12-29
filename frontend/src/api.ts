@@ -475,7 +475,7 @@ async function httpError(res: Response): Promise<Error> {
   return new Error(`${res.status} ${(detail || res.statusText).slice(0, 300)}`);
 }
 
-async function getJSON<T>(path: string): Promise<T> {
+export async function getJSON<T>(path: string): Promise<T> {
   const res = await fetch(path, { headers: { Accept: "application/json" }, credentials: "include" });
   if (!res.ok) throw await httpError(res);
   return res.json() as Promise<T>;
