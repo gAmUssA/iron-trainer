@@ -15,7 +15,9 @@ final class PlannedWorkoutBatch {
     private static final String LOCK_PLAN = "SELECT 1 FROM plan WHERE id = ? FOR UPDATE";
 
     private static final String DELETE =
-            "DELETE FROM planned_workouts WHERE plan_id = ? AND date >= ? AND date <= ?";
+            "DELETE FROM planned_workouts WHERE plan_id = ? AND date >= ? AND date <= ?"
+            // The athlete chose the day of a fitness test, so a new week keeps it.
+            + " AND intensity IS DISTINCT FROM '" + PlannedWorkout.TEST_INTENSITY + "'";
 
     // Every PlannedWorkout column except id; PlannedWorkoutBatchTest fails when one is missing.
     private static final String INSERT = "INSERT INTO planned_workouts"
@@ -33,7 +35,7 @@ final class PlannedWorkoutBatch {
 
     private PlannedWorkoutBatch() {}
 
-    /** Delete the plan's workouts in the ranges, then insert the rows in list order, so
+    /** Delete the plan's workouts in the ranges, except fitness tests, then insert the rows in list order, so
      * ids follow that order. Runs in the caller's transaction and fails without one.
      * The rows stay unmanaged and their ids stay null. */
     static void replace(int planId, List<DateRange> ranges, List<PlannedWorkout> rows) {

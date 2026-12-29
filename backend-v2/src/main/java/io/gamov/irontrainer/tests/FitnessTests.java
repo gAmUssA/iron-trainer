@@ -1,5 +1,6 @@
 package io.gamov.irontrainer.tests;
 
+import io.gamov.irontrainer.plan.PlannedWorkout;
 import io.gamov.irontrainer.util.Py;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -181,7 +182,7 @@ public final class FitnessTests {
         w.put("sport", sport);
         w.put("title", t.get("name") + " (test)");
         w.put("description", t.get("description"));
-        w.put("intensity", "test");
+        w.put("intensity", PlannedWorkout.TEST_INTENSITY);
         w.put("steps", steps);
         w.put("duration_s", dur);
         return w;

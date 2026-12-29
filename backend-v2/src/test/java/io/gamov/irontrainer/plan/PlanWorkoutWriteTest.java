@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.gamov.irontrainer.DbWork;
+import io.gamov.irontrainer.tests.FitnessTests;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
@@ -84,6 +85,33 @@ class PlanWorkoutWriteTest {
         assertEquals(List.of("before", "after", "new"), stored(planId).stream().map(w -> w.title).toList());
     }
 
+    @Test
+    void replacingAWeekKeepsAScheduledFitnessTest() {
+        int planId = PlanFixtures.athleteWithPlan(AID, weeks(1));
+        save(planId, List.of(workout("2026-01-14", "old")));
+        scheduleFtpTest(planId, "2026-01-14");
+
+        QuarkusTransaction.requiringNew().run(() -> replaceWeek(planId, "new"));
+        assertEquals(List.of("Bike: 20-min FTP (test)", "new"), titles(planId));
+
+        // Applying a test result rebuilds the coming weeks.
+        assertEquals(1, targets.refreshFuture(AID, MONDAY));
+        assertEquals(1, titles(planId).stream().filter("Bike: 20-min FTP (test)"::equals).count());
+        assertFalse(titles(planId).contains("new"));
+    }
+
+    @Test
+    void aPlannerWorkoutMarkedAsATestIsStillReplaced() {
+        int planId = PlanFixtures.athleteWithPlan(AID, "[]");
+        Map<String, Object> marked = workout("2026-01-14", "from the model");
+        marked.put("intensity", "test");
+        save(planId, List.of(marked));
+
+        QuarkusTransaction.requiringNew().run(() -> replaceWeek(planId, "new"));
+
+        assertEquals(List.of("new"), titles(planId));
+    }
+
     /** Two check-ins at once re-plan the same week: the second waits, then replaces the first one's rows. */
     @Test
     void replacingAWeekTwiceAtOnceStoresItOnce() throws Exception {
@@ -101,6 +129,22 @@ class PlanWorkoutWriteTest {
         }
 
         assertEquals(List.of("second"), stored(planId).stream().map(w -> w.title).toList());
+    }
+
+    private static void scheduleFtpTest(int planId, String date) {
+        Map<String, Object> test = FitnessTests.toWorkout("bike-ftp-20");
+        PlannedWorkout w = new PlannedWorkout();
+        w.athleteId = AID;
+        w.planId = planId;
+        w.date = date;
+        w.sport = (String) test.get("sport");
+        w.title = (String) test.get("title");
+        w.intensity = (String) test.get("intensity");
+        QuarkusTransaction.requiringNew().run(() -> w.persist());
+    }
+
+    private static List<String> titles(int planId) {
+        return stored(planId).stream().map(w -> w.title).toList();
     }
 
     private static void replaceWeek(int planId, String title) {

@@ -29,6 +29,9 @@ public class PlannedWorkout extends PanacheEntityBase {
     public String description;
     public String intensity;
 
+    /** Marks a fitness test the athlete scheduled. Replacing a week keeps it. */
+    public static final String TEST_INTENSITY = "test";
+
     @Column(name = "structure_json")
     public String structureJson;
 
@@ -131,7 +134,9 @@ public class PlannedWorkout extends PanacheEntityBase {
             pw.distanceM = dist == null ? null : ((Number) dist).doubleValue();
             Object tss = w.get("planned_tss");
             pw.plannedTss = tss == null ? null : ((Number) tss).doubleValue();
-            pw.intensity = (String) w.get("intensity");
+            // A planner row with the test mark would survive every later re-plan.
+            String intensity = (String) w.get("intensity");
+            pw.intensity = TEST_INTENSITY.equals(intensity) ? null : intensity;
             pw.status = "planned";   // SQLModel default
             pw.createdAt = io.gamov.irontrainer.util.PyJson.utcNowIso();
             rows.add(pw);
