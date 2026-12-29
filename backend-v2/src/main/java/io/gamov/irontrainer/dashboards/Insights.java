@@ -142,7 +142,7 @@ public final class Insights {
         return Py.round(slope * span / my * 100, 1);
     }
 
-    private static String verdict(Double changePct, boolean higherIsBetter) {
+    static String verdict(Double changePct, boolean higherIsBetter) {
         if (changePct == null) {
             return "insufficient data";
         }
