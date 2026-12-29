@@ -323,3 +323,25 @@ struct CheckinFailed: LocalizedError {
 }
 
 private struct TransientPollError: Error {}
+
+extension PlanNetworkSource {
+    func claimReadinessAlert(zone: String) async -> ReadinessAlert? {
+        let url = baseURL.appending(path: "/api/metrics/readiness/alert")
+            .appending(queryItems: [URLQueryItem(name: "zone", value: zone)])
+        var request = authedRequest(url, bearer: bearer)
+        request.httpMethod = "POST"
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.timeoutInterval = 6
+        // A 202 means today's WHOOP job is still running. Bound polling
+        // to leave time for delivery before iOS expires the refresh.
+        for attempt in 0..<8 {
+            guard !Task.isCancelled,
+                  let (data, response) = try? await session.data(for: request),
+                  let http = response as? HTTPURLResponse else { return nil }
+            if http.statusCode == 200 { return try? JSONDecoder().decode(ReadinessAlert.self, from: data) }
+            guard http.statusCode == 202, attempt < 7 else { return nil }
+            try? await Task.sleep(for: .seconds(2))
+        }
+        return nil
+    }
+}

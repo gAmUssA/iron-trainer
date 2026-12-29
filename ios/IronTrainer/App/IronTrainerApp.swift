@@ -16,6 +16,7 @@ struct IronTrainerApp: App {
     @State private var pairingError: String?
 
     init() {
+        ReadinessAlerts.shared.register()
         let model = ImportModel()
         _model = StateObject(wrappedValue: model)
         // Last night's data can change today's call. Set here, not in a view, so
@@ -37,6 +38,9 @@ struct IronTrainerApp: App {
                 // becomes active (beats HAE's practical reliability on its own).
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active { Task { await NativeHealthSync.shared.sync() } }
+                }
+                .onChange(of: scenePhase, initial: true) { _, phase in
+                    ReadinessAlerts.shared.setActive(phase == .active)
                 }
                 // A pairing link (irontrainer://pair?…) signs in and loads the plan;
                 // anything else is a .itw file from Files / Mail / AirDrop.
