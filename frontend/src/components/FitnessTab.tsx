@@ -1,5 +1,6 @@
 import type { PmcDay, Trends, WeekVolume } from "../api";
 import { PmcChart } from "./Dashboards";
+import { ExecutionQualityCards } from "./ExecutionQualityCards";
 import { TrendsView } from "./TrendsView";
 
 /** The Fitness tab's charts, kept in one module so the tab is one lazy chunk. */
@@ -31,6 +32,7 @@ export function FitnessTab({
           onSynced={onSynced}
         />
       )}
+      {trends && <ExecutionQualityCards trends={trends} />}
     </>
   );
 }
