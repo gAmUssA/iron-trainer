@@ -785,3 +785,11 @@ code { font-family: var(--mono); background: var(--panel-2); padding: 1px 5px; b
 .admin-filters label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
 .error-text { font-size: 13px; color: var(--bad); margin-top: 10px; }
 .table-scroll { overflow-x: auto; }
+.today-call-reason p + p { margin-top: 6px; }
+.intensity-note { margin-top: 12px; padding-left: 10px; border-left: 3px solid var(--bike); font-size: 13px; line-height: 1.5; color: var(--text-2); }
+.intensity-target { width: 18px; border-top: 2px dashed var(--text); }
+.intensity-table { margin-top: 6px; font-size: 13px; }
+.intensity-table summary { padding: 14px 0; }
+.intensity-table table { width: 100%; border-collapse: collapse; }
+.intensity-table th, .intensity-table td { padding: 6px 8px; text-align: left; font-weight: 400; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.intensity-table thead th { color: var(--muted); }

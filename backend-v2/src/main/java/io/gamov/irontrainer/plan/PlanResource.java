@@ -4,6 +4,7 @@ import io.gamov.irontrainer.activity.Activity;
 import io.gamov.irontrainer.athlete.Athlete;
 import io.gamov.irontrainer.auth.CurrentAthlete;
 import io.gamov.irontrainer.dashboards.Insights;
+import io.gamov.irontrainer.intensity.IntensitySessions;
 import io.gamov.irontrainer.jobs.JobRunner;
 import io.gamov.irontrainer.metrics.MetricDaily;
 import io.gamov.irontrainer.nutrition.Nutrition;
@@ -546,7 +547,7 @@ public class PlanResource {
             row.put("rhr_bpm", r.rhrBpm);
             recovery.add(row);
         }
-        return Readiness.compute(metrics, recovery, today);
+        return Readiness.compute(metrics, recovery, today, IntensitySessions.middleHeavyReason(aid, today));
     }
 
     /** last_tested_by_sport + catalog → the tests overdue for a retest. */

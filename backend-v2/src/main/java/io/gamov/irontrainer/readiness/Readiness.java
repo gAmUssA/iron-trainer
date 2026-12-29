@@ -39,10 +39,22 @@ public final class Readiness {
      * every other date in the app. Package-visible so tests can freeze it. */
     static Clock clock = Clock.systemDefaultZone();
 
+    static LocalDate today() {
+        return LocalDate.now(clock);
+    }
+
     public static Map<String, Object> compute(List<Map<String, Object>> metricRows,
                                               List<Map<String, Object>> recovery,
                                               LocalDate today) {
-        if (today == null) today = LocalDate.now(clock);
+        return compute(metricRows, recovery, today, null);
+    }
+
+    /** {@code intensityReason} (nullable) describes a pattern over weeks, so it never changes today's
+     * call. It leads a green call, whose own reason asks for nothing, and follows any other. */
+    public static Map<String, Object> compute(List<Map<String, Object>> metricRows,
+                                              List<Map<String, Object>> recovery,
+                                              LocalDate today, String intensityReason) {
+        if (today == null) today = today();
 
         Map<LocalDate, Map<String, Object>> byDay = new LinkedHashMap<>();
         for (Map<String, Object> r : metricRows) {
@@ -151,6 +163,9 @@ public final class Readiness {
             } else {
                 reasons.addAll(recFlags);
             }
+        }
+        if (intensityReason != null) {
+            reasons.add(call.equals("hard") ? 0 : reasons.size(), intensityReason);
         }
 
         Map<String, Object> out = new LinkedHashMap<>();
