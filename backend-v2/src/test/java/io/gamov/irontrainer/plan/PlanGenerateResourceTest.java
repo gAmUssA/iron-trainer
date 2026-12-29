@@ -8,6 +8,7 @@ import static io.restassured.RestAssured.given;
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.greaterThan;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.notNullValue;
 
@@ -45,7 +46,8 @@ class PlanGenerateResourceTest {
                 // workouts[0] is the week's Swim slot, now warmup+steady+rest+cooldown
                 // (bean gy48 models a rest interval); other sports stay 3 steps.
                 .body("workouts[0].steps.size()", equalTo(4))
-                .body("workouts[0].steps[2].type", equalTo("rest"));
+                .body("workouts[0].steps[2].type", equalTo("rest"))
+                .body("workouts.sport", hasItem("Brick"));
     }
 
     @Test

@@ -74,9 +74,10 @@ image that serves both the API and the web app on `:8080`). Deploy details in
 2. **Thresholds** (FTP, run threshold pace, swim CSS, HR) are **inferred from your
    last ~12 weeks** and shown for you to edit — they drive TSS, zones and targets.
 3. **Generate plan** → Claude adapts a validated 70.3 periodization (base → build →
-   peak → 2-week taper to race day) to your real fitness. A deterministic
-   **safety validator** caps the weekly ramp, inserts recovery weeks, and enforces
-   the taper, reporting every adjustment.
+   peak → 2-week taper to race day) to your real fitness. Loading weeks include a
+   bike-to-run brick that builds toward a race-simulation brick at goal pace.
+   A deterministic **safety validator** caps the weekly ramp, inserts recovery
+   weeks, and enforces the taper, reporting every adjustment.
 4. **Export** → each session downloads as a structured `.fit` (all sports),
    `.zwo` (bike), and `.itw` (Apple Workouts), or grab a weekly / full-plan `.zip`.
    **Garmin Connect** imports the `.fit` for any sport (Workouts → Import → Send to
