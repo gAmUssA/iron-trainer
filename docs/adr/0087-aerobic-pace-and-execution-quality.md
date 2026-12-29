@@ -1,4 +1,4 @@
-# 0085: Aerobic pace and session execution come from session averages
+# 0087: Aerobic pace and session execution come from session averages
 
 - Status: Accepted
 - Date: 2026-12-29

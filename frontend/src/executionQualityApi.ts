@@ -1,6 +1,6 @@
 import { getJSON, type SportInsight } from "./api";
 
-/** Why a section or a session has no answer. Codes come from the backend (ADR 0085). */
+/** Why a section or a session has no answer. Codes come from the backend (ADR 0087). */
 export type UnavailableReason =
   | "no_hr_zones" | "no_runs" | "no_hr_data" | "no_comparable_runs"
   | "no_plan" | "no_sessions" | "no_in_session_hr";

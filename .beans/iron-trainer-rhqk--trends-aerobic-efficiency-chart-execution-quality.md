@@ -22,7 +22,7 @@ As an athlete I want to see my pace at a fixed heart rate trending over weeks (a
 
 ## Summary of Changes
 
-- GET /api/metrics/execution-quality returns weekly run pace at a fixed heart rate, easy-day and key-session checks, and heart-rate drift as unavailable. Rules and limits: ADR 0085.
+- GET /api/metrics/execution-quality returns weekly run pace at a fixed heart rate, easy-day and key-session checks, and heart-rate drift as unavailable. Rules and limits: ADR 0087.
 - Two new cards on the Fitness tab, with their own API module, text module and stylesheet.
 - Sessions that averages cannot judge are shown as not judged, with the reason. That includes swims and most tempo sessions of the plan template.
 - Drift needs in-session heart rate, which is not stored. Follow-up: iron-trainer-b4ir.

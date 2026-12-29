@@ -18,7 +18,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 
-/** Aerobic pace trend and execution checks (rules: ADR 0085). Pure functions over
+/** Aerobic pace trend and execution checks (rules: ADR 0087). Pure functions over
  * session summaries: what a summary cannot answer is reported as unavailable or
  * unknown with a reason, never estimated. */
 public final class ExecutionQuality {

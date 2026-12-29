@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Map;
 
 /** GET /api/metrics/execution-quality: weekly pace at a fixed heart rate, and how
- * completed sessions compare with what the active plan asked for (ADR 0085). */
+ * completed sessions compare with what the active plan asked for (ADR 0087). */
 @Path("/api/metrics/execution-quality")
 public class ExecutionQualityResource {
 
