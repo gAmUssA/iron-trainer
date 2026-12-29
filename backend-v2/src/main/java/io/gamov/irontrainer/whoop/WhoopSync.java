@@ -95,7 +95,7 @@ public class WhoopSync {
     }
 
     /** What one sync did, for the job envelope and the UI. */
-    public record Result(int cycles, int written, int skipped, String from, String to) {
+    public record Result(int cycles, int written, int skipped, String from, String to, String scoredWakeDay) {
         public Map<String, Object> toRow() {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("cycles", cycles);
@@ -103,6 +103,7 @@ public class WhoopSync {
             m.put("skipped", skipped);
             m.put("from", from);
             m.put("to", to);
+            m.put("scored_wake_day", scoredWakeDay);
             return m;
         }
     }
@@ -232,7 +233,17 @@ public class WhoopSync {
         });
         LOG.infof("WHOOP sync: athlete=%d cycles=%d written=%d skipped=%d from=%s",
                 aid, cycles.size(), counts[0], counts[1], startIso);
-        return new Result(cycles.size(), counts[0], counts[1], startIso, endIso);
+        // An old score can survive an empty or pending re-fetch in storage.
+        // Only attest to scored nights actually returned by this run.
+        String wakeDay = rows.stream()
+                .filter(row -> row.recoveryScore != null && row.whoopCycleId != null)
+                .filter(row -> {
+                    var sleep = sleepByCycle.get(row.whoopCycleId);
+                    return sleep != null && sleep.get("end") instanceof String end
+                            && localDate(end, 0) != null;
+                })
+                .map(row -> row.date).max(String::compareTo).orElse(null);
+        return new Result(cycles.size(), counts[0], counts[1], startIso, endIso, wakeDay);
     }
 
     // ── read ─────────────────────────────────────────────────────────────────
