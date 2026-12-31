@@ -4,6 +4,8 @@ import com.garmin.fit.Decode;
 import com.garmin.fit.MesgBroadcaster;
 import com.garmin.fit.RecordMesgListener;
 import com.garmin.fit.SessionMesgListener;
+import io.gamov.irontrainer.activity.SessionHalves;
+import io.gamov.irontrainer.activity.SessionHalves.Sample;
 import io.gamov.irontrainer.metrics.Metrics;
 import io.gamov.irontrainer.util.Py;
 import java.io.ByteArrayInputStream;
@@ -53,6 +55,9 @@ public final class StravaArchive {
     // beyond this. Real per-activity files are a few MB; activities.csv tens of MB.
     static final long MAX_MEMBER_BYTES = 100L * 1024 * 1024;
 
+    /** Key of the {@link SessionHalves} of a long run or ride whose file was read. */
+    static final String SESSION_HALVES = "session_halves";
+
     private StravaArchive() {
     }
 
@@ -91,7 +96,8 @@ public final class StravaArchive {
                     skipped++;
                 } else if (hasFile) {
                     try {
-                        Map<String, Object> extra = parseActivityFile(zf, names, fname);
+                        Map<String, Object> extra = parseActivityFile(zf, names, fname,
+                                longSport(act));
                         if (extra != null && !extra.isEmpty()) {
                             act.putAll(extra);
                             enriched++;
@@ -297,10 +303,16 @@ public final class StravaArchive {
         return rows;
     }
 
+    /** The sport when the activity is long enough to compare its halves, else null. */
+    private static String longSport(Map<String, Object> act) {
+        String sport = Metrics.normalizeSport((String) act.get("type"));
+        return SessionHalves.isLong(sport, (Double) act.get("moving_time")) ? sport : null;
+    }
+
     // ── per-activity file parsing → stream-derived metrics ──────────────────────
 
-    private static Map<String, Object> parseActivityFile(ZipFile zf, Set<String> names, String filename)
-            throws Exception {
+    private static Map<String, Object> parseActivityFile(ZipFile zf, Set<String> names, String filename,
+            String longSport) throws Exception {
         String name = filename.startsWith("/") ? filename.substring(1) : filename;
         if (!names.contains(name)) {
             String alt = name.startsWith("activities/") ? name : "activities/" + name;
@@ -326,11 +338,11 @@ public final class StravaArchive {
         String ext = name.substring(name.lastIndexOf('.')).toLowerCase(Locale.ROOT);
         switch (ext) {
             case ".fit":
-                return parseFit(raw);
+                return parseFit(raw, longSport);
             case ".gpx":
-                return parseGpx(raw);
+                return parseGpx(raw, longSport);
             case ".tcx":
-                return parseTcx(raw);
+                return parseTcx(raw, longSport);
             default:
                 return null;
         }
@@ -357,9 +369,11 @@ public final class StravaArchive {
         return out;
     }
 
-    private static Map<String, Object> parseFit(byte[] data) {
+    private static Map<String, Object> parseFit(byte[] data, String longSport) {
         List<Double> power = new ArrayList<>();
         List<Double> hr = new ArrayList<>();
+        List<Sample> samples = new ArrayList<>();
+        boolean[] gps = new boolean[1];
         // session summary: [normalized_power, avg_power, avg_heart_rate, max_heart_rate]
         Integer[] session = new Integer[4];
         Decode decode = new Decode();
@@ -369,6 +383,12 @@ public final class StravaArchive {
             Short h = m.getHeartRate();
             power.add(p == null ? null : p.doubleValue());
             hr.add(h == null ? null : h.doubleValue());
+            if (longSport != null && m.getTimestamp() != null) {
+                samples.add(new Sample(m.getTimestamp().getTimestamp(), h == null ? null : h.doubleValue(),
+                        p == null ? null : p.doubleValue(),
+                        m.getDistance() == null ? null : m.getDistance().doubleValue()));
+                gps[0] |= m.getPositionLat() != null;
+            }
         });
         broadcaster.addListener((SessionMesgListener) m -> {
             if (m.getNormalizedPower() != null) {
@@ -402,18 +422,32 @@ public final class StravaArchive {
         if (truthy(session[3])) {
             out.put("max_heartrate", (long) (int) session[3]);
         }
+        putHalves(out, longSport, samples, gps[0]);
         return out;
     }
 
-    private static Map<String, Object> parseGpx(byte[] data) throws Exception {
+    private static void putHalves(Map<String, Object> out, String longSport, List<Sample> samples,
+            boolean gps) {
+        if (longSport != null) {
+            out.put(SESSION_HALVES, SessionHalves.measure(longSport, samples, gps));
+        }
+    }
+
+    private static Map<String, Object> parseGpx(byte[] data, String longSport) throws Exception {
         List<Double> power = new ArrayList<>();
         List<Double> hr = new ArrayList<>();
+        SampleReader reader = new SampleReader();
         XMLStreamReader r = xmlReader(data);
         StringBuilder text = new StringBuilder();
         try {
             while (r.hasNext()) {
                 int ev = r.next();
                 if (ev == XMLStreamConstants.START_ELEMENT) {
+                    if (r.getLocalName().equals("trkpt")) {
+                        reader.startPoint();
+                        reader.latitude(plainDouble(r.getAttributeValue(null, "lat")));
+                        reader.longitude(plainDouble(r.getAttributeValue(null, "lon")));
+                    }
                     text.setLength(0);
                 } else if (ev == XMLStreamConstants.CHARACTERS || ev == XMLStreamConstants.CDATA) {
                     text.append(r.getText());
@@ -428,6 +462,16 @@ public final class StravaArchive {
                     Double val = series == null ? null : plainDouble(text.toString());
                     if (val != null) {
                         series.add(val);
+                        if (series == hr) {
+                            reader.hr(val);
+                        } else {
+                            reader.watts(val);
+                        }
+                    }
+                    if (longSport != null && name.equals("time")) {
+                        reader.time(text.toString());
+                    } else if (name.equals("trkpt")) {
+                        reader.endPoint();
                     }
                     text.setLength(0);
                 }
@@ -435,12 +479,15 @@ public final class StravaArchive {
         } finally {
             r.close();
         }
-        return streamMetrics(power, hr);
+        Map<String, Object> out = streamMetrics(power, hr);
+        putHalves(out, longSport, reader.samples(), reader.gps());
+        return out;
     }
 
-    private static Map<String, Object> parseTcx(byte[] data) throws Exception {
+    private static Map<String, Object> parseTcx(byte[] data, String longSport) throws Exception {
         List<Double> power = new ArrayList<>();
         List<Double> hr = new ArrayList<>();
+        SampleReader reader = new SampleReader();
         XMLStreamReader r = xmlReader(data);
         Deque<String> stack = new ArrayDeque<>();
         StringBuilder text = new StringBuilder();
@@ -449,6 +496,9 @@ public final class StravaArchive {
                 int ev = r.next();
                 if (ev == XMLStreamConstants.START_ELEMENT) {
                     stack.push(r.getLocalName());
+                    if (r.getLocalName().equals("Trackpoint")) {
+                        reader.startPoint();
+                    }
                     text.setLength(0);
                 } else if (ev == XMLStreamConstants.CHARACTERS || ev == XMLStreamConstants.CDATA) {
                     text.append(r.getText());
@@ -458,15 +508,27 @@ public final class StravaArchive {
                     if (stack.contains("Trackpoint")) {
                         if (name.equals("Watts")) {
                             Double v = plainDouble(text.toString());
+                            reader.watts(v);
                             if (v != null) {
                                 power.add(v);
                             }
                         } else if (name.equals("Value") && "HeartRateBpm".equals(parent)) {
                             Double v = plainDouble(text.toString());
+                            reader.hr(v);
                             if (v != null) {
                                 hr.add(v);
                             }
+                        } else if (longSport != null && name.equals("Time")) {
+                            reader.time(text.toString());
+                        } else if (name.equals("DistanceMeters")) {
+                            reader.metres(plainDouble(text.toString()));
+                        } else if (name.equals("LatitudeDegrees")) {
+                            reader.latitude(plainDouble(text.toString()));
+                        } else if (name.equals("LongitudeDegrees")) {
+                            reader.longitude(plainDouble(text.toString()));
                         }
+                    } else if (name.equals("Trackpoint")) {
+                        reader.endPoint();
                     }
                     text.setLength(0);
                 }
@@ -474,7 +536,9 @@ public final class StravaArchive {
         } finally {
             r.close();
         }
-        return streamMetrics(power, hr);
+        Map<String, Object> out = streamMetrics(power, hr);
+        putHalves(out, longSport, reader.samples(), reader.gps());
+        return out;
     }
 
     // ── helpers ─────────────────────────────────────────────────────────────

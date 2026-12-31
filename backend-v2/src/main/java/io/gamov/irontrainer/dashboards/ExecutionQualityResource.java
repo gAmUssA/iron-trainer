@@ -1,6 +1,7 @@
 package io.gamov.irontrainer.dashboards;
 
 import io.gamov.irontrainer.activity.Activity;
+import io.gamov.irontrainer.activity.ActivityHrDrift;
 import io.gamov.irontrainer.athlete.Athlete;
 import io.gamov.irontrainer.auth.CurrentAthlete;
 import io.gamov.irontrainer.plan.Plan;
@@ -38,6 +39,6 @@ public class ExecutionQualityResource {
         List<PlannedWorkout> planned = plan == null ? null : PlannedWorkout.forPlan(aid, plan.id);
         return ExecutionQuality.build(activities, planned,
                 athlete == null ? null : athlete.thresholdHr, athlete == null ? null : athlete.maxHr,
-                LocalDate.now(), days);
+                LocalDate.now(), days, ActivityHrDrift.forAthlete(aid));
     }
 }

@@ -6,7 +6,7 @@ import type { Trends } from "../api";
 import { lineAnimation } from "../chartData";
 import { COLORS, chart } from "../chartTheme";
 import {
-  aerobicNote, driftNote, easyDetail, easyHeadline, easyNumbers, keyDetail, keyHeadline, resultLabel,
+  aerobicNote, driftHeadline, driftNote, driftNumbers, easyDetail, easyHeadline, easyNumbers, keyDetail, keyHeadline, resultLabel,
   unavailableText,
 } from "../executionQuality";
 import "../executionQuality.css";
@@ -154,7 +154,19 @@ function ExecutionCard({ data }: { data: ExecutionQuality }) {
       </Check>
 
       <Check title="Did heart rate drift late in long sessions?">
-        <p className="exec-detail">{unavailableText(drift.reason)} {driftNote(drift.long_sessions)}</p>
+        {drift.available
+          ? <p className="exec-headline">{driftHeadline(drift)}</p>
+          : <p className="exec-detail">{unavailableText(drift.reason)}</p>}
+        <p className="exec-detail">{driftNote(drift)}</p>
+        {drift.long_sessions > 0 && drift.reason !== "no_session_files" && (
+          <>
+            <SessionList sessions={drift.recent} numbers={driftNumbers} />
+            <p className="exec-detail">
+              Drift is how much less speed or power each heartbeat gave in the second half. The first 10 and last
+              5 minutes are left out. Heat and wind also raise it.
+            </p>
+          </>
+        )}
       </Check>
     </div>
   );

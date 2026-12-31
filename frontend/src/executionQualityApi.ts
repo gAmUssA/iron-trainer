@@ -1,9 +1,9 @@
 import { getJSON, type SportInsight } from "./api";
 
-/** Why a section or a session has no answer. Codes come from the backend (ADR 0087). */
+/** Why a section has no answer. Codes come from the backend (ADR 0087, ADR 0089). */
 export type UnavailableReason =
   | "no_hr_zones" | "no_runs" | "no_hr_data" | "no_comparable_runs"
-  | "no_plan" | "no_sessions" | "no_in_session_hr";
+  | "no_plan" | "no_sessions" | "no_session_files" | "no_comparable_sessions";
 
 interface Unavailable { available: false; reason: UnavailableReason }
 type Section<T> = ({ available: true; reason: null } & T) | Unavailable;
@@ -54,13 +54,28 @@ export interface KeySessions {
   recent: SessionResult[];
 }
 
+/** `reason` is null for a compared session, and the numbers are null for any other. */
+export interface DriftSession extends SessionResult {
+  drift_pct: number | null;
+  hr_first: number | null;
+  hr_second: number | null;
+}
+export interface HrDrift {
+  reason: UnavailableReason | null;
+  long_sessions: number;
+  steady: number;
+  drifted: number;
+  unknown: number;
+  recent: DriftSession[];
+}
+
 export interface ExecutionQuality {
   window_days: number;
   hr_basis: "lthr" | "max_hr" | null;
   aerobic_pace: Section<AerobicPace>;
   easy_days: Section<EasyDays>;
   key_sessions: Section<KeySessions>;
-  hr_drift: Unavailable & { long_sessions: number };
+  hr_drift: ({ available: true; reason: null } | Unavailable) & HrDrift;
 }
 
 export const fetchExecutionQuality = (days: number) =>

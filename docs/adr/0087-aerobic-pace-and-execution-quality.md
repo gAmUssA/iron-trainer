@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-29
 - Bean: iron-trainer-rhqk
+- Superseded in part: 0089 measures heart-rate drift from archive files
 
 ## Context
 

@@ -1,6 +1,7 @@
 package io.gamov.irontrainer.dashboards;
 
 import io.gamov.irontrainer.activity.Activity;
+import io.gamov.irontrainer.activity.SessionHalves;
 import io.gamov.irontrainer.metrics.Metrics;
 import io.gamov.irontrainer.plan.PlannedWorkout;
 import io.gamov.irontrainer.util.Py;
@@ -18,8 +19,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 
-/** Aerobic pace trend and execution checks (rules: ADR 0087). Pure functions over
- * session summaries: what a summary cannot answer is reported as unavailable or
+/** Aerobic pace trend and execution checks (rules: ADR 0087; drift: ADR 0089). Pure
+ * functions over session summaries: what a summary cannot answer is reported as unavailable or
  * unknown with a reason, never estimated. */
 public final class ExecutionQuality {
 
@@ -38,8 +39,8 @@ public final class ExecutionQuality {
     /** Allowed outside the planned range, for GPS and rounding. */
     static final double RANGE_TOLERANCE = 0.01;
 
-    static final int LONG_RUN_S = 75 * 60;
-    static final int LONG_RIDE_S = 120 * 60;
+    static final double MAX_STEADY_DRIFT_PCT = 5;
+    static final double MAX_FILE_TIME_DIFFERENCE = 0.10;
     static final int RECENT_SESSIONS = 8;
 
     private static final Set<String> EASY = Set.of("easy", "recovery", "endurance");
@@ -47,10 +48,12 @@ public final class ExecutionQuality {
     private static final Set<String> KEY_SPORTS = Set.of("Swim", "Bike", "Run", "Brick");
 
     /** @param activities non-duplicate activities in start_date order
+     * @param halves measured session halves by activity id, for the drift section only
      * @param planned the active plan's workouts in date order; null without an active plan
      * @param days chart window; 0 = full history */
     public static Map<String, Object> build(List<Activity> activities, List<PlannedWorkout> planned,
-                                            Integer thresholdHr, Integer maxHr, LocalDate today, int days) {
+                                            Integer thresholdHr, Integer maxHr, LocalDate today, int days,
+                                            Map<Long, SessionHalves> halves) {
         LocalDate from = days <= 0 ? LocalDate.MIN : today.minusDays(days - 1L);
         int[] easyHr = HrZones.hrRangeForIntensity("endurance", thresholdHr, maxHr);
 
@@ -60,7 +63,7 @@ public final class ExecutionQuality {
         out.put("aerobic_pace", aerobicPace(activities, planned == null ? List.of() : planned, easyHr, today, from));
         out.put("easy_days", easyDays(activities, planned, easyHr, today, from));
         out.put("key_sessions", keySessions(activities, planned, today, from));
-        out.put("hr_drift", hrDrift(activities, today, from));
+        out.put("hr_drift", hrDrift(activities, planned == null ? List.of() : planned, halves, today, from));
         return out;
     }
 
@@ -77,12 +80,7 @@ public final class ExecutionQuality {
         int low = mid - BAND_BPM;
         int high = mid + BAND_BPM;
 
-        Set<Long> hardIds = new HashSet<>();
-        for (PlannedWorkout w : planned) {
-            if (w.matchedActivityId != null && w.intensity != null && !EASY.contains(intensity(w))) {
-                hardIds.add(w.matchedActivityId);
-            }
-        }
+        Set<Long> hardIds = plannedHard(planned);
         LocalDate firstWeek = LocalDate.MIN.equals(from) ? null : monday(from);
         TreeMap<LocalDate, Week> weeks = new TreeMap<>();
         int runs = 0;
@@ -165,7 +163,7 @@ public final class ExecutionQuality {
             return false;
         }
         return pace >= FASTEST_PACE && pace <= SLOWEST_PACE
-                && (a.elevationGain == null || a.elevationGain / (a.distance / 1000) <= MAX_CLIMB_M_PER_KM);
+                && !hilly(a);
     }
 
     // ── Were easy days easy? ──────────────────────────────────────────────────
@@ -357,23 +355,79 @@ public final class ExecutionQuality {
 
     // ── Heart-rate drift ──────────────────────────────────────────────────────
 
-    /** Drift compares the start and the end of one session. Only whole-session
-     * averages are stored, so this counts the sessions it would apply to and stops. */
-    private static Map<String, Object> hrDrift(List<Activity> activities, LocalDate today, LocalDate from) {
-        int longSessions = 0;
+    /** The second half of each long session against its first half, from the archive file
+     * of that session (ADR 0089). Session averages never stand in for a missing file. */
+    private static Map<String, Object> hrDrift(List<Activity> activities, List<PlannedWorkout> planned,
+                                               Map<Long, SessionHalves> halves, LocalDate today, LocalDate from) {
+        Set<Long> hardIds = plannedHard(planned);
+        int imported = 0;
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        for (String r : List.of("steady", "drifted", "unknown")) {
+            counts.put(r, 0);
+        }
+        List<Map<String, Object>> sessions = new ArrayList<>();
         for (Activity a : activities) {
             LocalDate d = Insights.day(a.startDate);
-            if (d == null || d.isBefore(from) || d.isAfter(today) || a.movingTime == null) {
+            if (d == null || d.isBefore(from) || d.isAfter(today) || !SessionHalves.isLong(a.sport, a.movingTime)) {
                 continue;
             }
-            if (("Run".equals(a.sport) && a.movingTime >= LONG_RUN_S)
-                    || ("Bike".equals(a.sport) && a.movingTime >= LONG_RIDE_S)) {
-                longSessions++;
-            }
+            SessionHalves h = halves.get(a.id);
+            imported += h == null ? 0 : 1;
+            String reason = noDriftReason(a, h, hardIds);
+            Double drift = reason != null ? null
+                    : Py.round(SessionHalves.driftPct(h.hrFirst(), h.hrSecond(), h.outputFirst(), h.outputSecond()), 1);
+            String result = drift == null ? "unknown" : drift > MAX_STEADY_DRIFT_PCT ? "drifted" : "steady";
+            counts.merge(result, 1, Integer::sum);
+
+            Map<String, Object> s = new LinkedHashMap<>();
+            s.put("date", d.toString());
+            s.put("sport", a.sport);
+            s.put("title", a.name);
+            s.put("result", result);
+            s.put("reason", reason);
+            s.put("drift_pct", drift);
+            s.put("hr_first", drift == null ? null : Math.round(h.hrFirst()));
+            s.put("hr_second", drift == null ? null : Math.round(h.hrSecond()));
+            sessions.add(s);
         }
-        Map<String, Object> out = unavailable(new LinkedHashMap<>(), "no_in_session_hr");
-        out.put("long_sessions", longSessions);
-        return out;
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("available", true);
+        out.put("reason", null);
+        out.put("long_sessions", sessions.size());
+        out.putAll(counts);
+        out.put("recent", recent(sessions));
+        if (sessions.isEmpty()) {
+            return unavailable(out, "no_sessions");
+        }
+        if (imported == 0) {
+            return unavailable(out, "no_session_files");
+        }
+        return counts.get("unknown") == sessions.size() ? unavailable(out, "no_comparable_sessions") : out;
+    }
+
+    /** Null when the two halves of the session can be compared. */
+    private static String noDriftReason(Activity a, SessionHalves h, Set<Long> hardIds) {
+        if (h == null || !h.sport().equals(a.sport)) {
+            return "no_session_file";
+        }
+        if (hardIds.contains(a.id)) {
+            return "planned_hard";
+        }
+        if ("Run".equals(a.sport) && indoor(a)) {
+            return "indoor_pace";
+        }
+        if ("Run".equals(a.sport) && hilly(a)) {
+            return "hilly";
+        }
+        if ("Bike".equals(a.sport) && !Metrics.measuredPower(a.hasPowerMeter)) {
+            return "no_power_data";
+        }
+        // A shared multisport file, a cut-off file, or an activity cropped after the import.
+        if (h.reason() == null
+                && Math.abs((double) h.movingS() / a.movingTime - 1) > MAX_FILE_TIME_DIFFERENCE) {
+            return "file_mismatch";
+        }
+        return h.reason();
     }
 
     // ── Shared ────────────────────────────────────────────────────────────────
@@ -416,6 +470,22 @@ public final class ExecutionQuality {
     private static Double paceOf(Activity a) {
         return a.movingTime == null || a.movingTime <= 0 || !Py.truthy(a.distance)
                 ? null : a.movingTime / (a.distance / 1000);
+    }
+
+    private static boolean hilly(Activity a) {
+        return a.elevationGain != null && Py.truthy(a.distance)
+                && a.elevationGain / (a.distance / 1000) > MAX_CLIMB_M_PER_KM;
+    }
+
+    /** Activities matched to a session that the plan did not mean to be easy. */
+    private static Set<Long> plannedHard(List<PlannedWorkout> planned) {
+        Set<Long> out = new HashSet<>();
+        for (PlannedWorkout w : planned) {
+            if (w.matchedActivityId != null && w.intensity != null && !EASY.contains(intensity(w))) {
+                out.add(w.matchedActivityId);
+            }
+        }
+        return out;
     }
 
     /** Treadmill distance is an estimate, so its pace is not compared with anything. */
