@@ -11,6 +11,7 @@ import HealthKit
 /// daily rollups. `day` is the local start-of-day for the wake-up date.
 struct DailyRecovery: Equatable {
     let day: Date
+    var dayZone: TimeZone = .current
     var deepH: Double?
     var coreH: Double?
     var remH: Double?
@@ -39,12 +40,20 @@ struct DailyRecovery: Equatable {
 enum NightAssembler {
     private static let secondsPerHour = 3600.0
 
-    /// The wake-up-date night a sample belongs to. The night window is
-    /// prev-day 15:00 → today 15:00, so shifting the start by +9h and taking the
-    /// local day lands every in-window sample on its wake-up date:
-    /// D-1 15:00 → D 00:00, D 14:59 → D 23:59, D 15:00 → D+1 00:00.
+    /// The cutoff is a wall-clock hour, even on a 23- or 25-hour day.
     static func nightDate(for start: Date, _ cal: Calendar) -> Date {
-        cal.startOfDay(for: start.addingTimeInterval(9 * secondsPerHour))
+        if cal.component(.hour, from: start) < 15 { return cal.startOfDay(for: start) }
+        return cal.dateInterval(of: .day, for: start)!.end
+    }
+
+    /// Use the same midnight to key equal civil dates from different sources.
+    /// Only the key moves. Sleep durations and overnight gauges use absolute instants.
+    private static func dayKey(for start: Date, zone: TimeZone?, calendar: Calendar, sleep: Bool) -> Date {
+        var local = calendar
+        if let zone { local.timeZone = zone }
+        let day = sleep ? nightDate(for: start, local) : local.startOfDay(for: start)
+        guard local.timeZone != calendar.timeZone else { return day }
+        return calendar.date(from: local.dateComponents([.year, .month, .day], from: day))!
     }
 
     /// Total covered seconds of a set of half-open [start,end) intervals, unioning
@@ -75,10 +84,12 @@ enum NightAssembler {
         calendar: Calendar = .current
     ) -> [DailyRecovery] {
         var byDay: [Date: DailyRecovery] = [:]
-        func record(_ day: Date) -> DailyRecovery { byDay[day] ?? DailyRecovery(day: day) }
+        func record(_ day: Date) -> DailyRecovery { byDay[day] ?? DailyRecovery(day: day, dayZone: calendar.timeZone) }
 
         // ── Sleep: one winning source per night, union per stage ──────────────
-        let sleepByNight = Dictionary(grouping: sleep) { nightDate(for: $0.start, calendar) }
+        let sleepByNight = Dictionary(grouping: sleep) {
+            dayKey(for: $0.start, zone: $0.recordedZone, calendar: calendar, sleep: true)
+        }
         var windowByNight: [Date: (start: Date, end: Date)] = [:]
 
         for (night, samples) in sleepByNight {
@@ -184,7 +195,9 @@ enum NightAssembler {
         into byDay: inout [Date: DailyRecovery]
     ) {
         let ofMetric = samples.filter { $0.metric == metric }
-        let byCalDay = Dictionary(grouping: ofMetric) { calendar.startOfDay(for: $0.start) }
+        let byCalDay = Dictionary(grouping: ofMetric) {
+            dayKey(for: $0.start, zone: $0.recordedZone, calendar: calendar, sleep: false)
+        }
         for (day, daySamples) in byCalDay {
             // `perSource` isolates the day to one source (most samples, deterministic
             // tie-break) so an AVERAGE never blends two wearables' readings of the same
@@ -201,17 +214,15 @@ enum NightAssembler {
                 chosen = daySamples
             }
             let vals = chosen.sorted { $0.start < $1.start }.map(\.value)
-            var rec = byDay[day] ?? DailyRecovery(day: day)
+            var rec = byDay[day] ?? DailyRecovery(day: day, dayZone: calendar.timeZone)
             set(&rec, reduce(vals))
             byDay[day] = rec
         }
     }
 }
 
-/// The days one sync may post. A night D holds samples that start from 15:00 on D-1 and a
-/// day D those from midnight, so reading from the midnight before `firstDay` covers every
-/// posted record in full. Older records are only partly covered and are dropped: the
-/// server would replace the full values it already has with them.
+/// Read extra context, then drop older records so a partial night cannot
+/// replace a complete one on the server.
 struct SyncWindow {
     let firstDay: Date
     let readStart: Date
@@ -222,8 +233,9 @@ struct SyncWindow {
         let oldest = calendar.date(byAdding: .day, value: -days, to: now)
             ?? now.addingTimeInterval(-Double(days) * 86_400)
         firstDay = calendar.startOfDay(for: oldest)
-        // Twelve hours before midnight is the previous date, also around a clock change.
-        readStart = calendar.startOfDay(for: firstDay.addingTimeInterval(-12 * 3600))
+        // A 15:00 start can precede midnight by 9 hours plus the difference
+        // between recording and sync zones (up to 26 hours across the date line).
+        readStart = firstDay.addingTimeInterval(-48 * 3600)
         self.calendar = calendar
     }
 
