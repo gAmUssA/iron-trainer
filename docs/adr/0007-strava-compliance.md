@@ -1,6 +1,6 @@
 # 0007 — Strava OAuth UX hardening + brand/policy compliance
 
-- **Status:** Accepted
+- **Status:** Accepted. [0091](0091-manual-planning-inputs.md) supersedes the §5.3 deferral only.
 - **Date:** 2026-06-27
 - **Deciders:** Viktor + Claude
 - **Builds on:** [0002](0002-multi-user-login-with-strava.md)

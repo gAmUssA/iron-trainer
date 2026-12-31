@@ -40,6 +40,9 @@ public class FitnessTestResult extends PanacheEntityBase {
 
     public Boolean applied;
 
+    @Column(name = "manual_entry")
+    public boolean manualEntry;
+
     @Column(name = "created_at")
     public String createdAt;
 

@@ -48,6 +48,8 @@ public class FitnessTestsResource {
     public static class RecordRequest {
         @JsonProperty("test_slug")
         public String testSlug;
+        @JsonProperty("manual_entry")
+        public Boolean manualEntry;
         public String date;
         public Map<String, Object> inputs;
     }
@@ -189,6 +191,7 @@ public class FitnessTestsResource {
         row.date = date;
         row.inputsJson = PyJson.dumps(body.inputs);
         row.resultJson = PyJson.dumps(result);
+        row.manualEntry = Boolean.TRUE.equals(body.manualEntry);
         row.applied = false;
         row.createdAt = PyJson.utcNowIso();
         row.persist();

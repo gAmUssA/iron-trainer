@@ -142,7 +142,7 @@ export function PlanView({
       )}
 
       {!plan.plan && !result && (
-        <p className="muted" style={{ marginTop: 10 }}>No plan yet. Generate an AI-adaptive 70.3 plan from your current fitness.</p>
+        <p className="muted" style={{ marginTop: 10 }}>No plan yet. Generate a 70.3 plan for your race date and training goals.</p>
       )}
 
       {weeks.length > 0 && (

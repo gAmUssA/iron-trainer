@@ -34,10 +34,10 @@ public class WireMockAnthropic implements QuarkusTestResourceLifecycleManager {
 
     @Override
     public Map<String, String> start() {
-        wm = new WireMockServer(options().dynamicPort());
+        wm = new WireMockServer(options().bindAddress("127.0.0.1").dynamicPort());
         wm.start();
         return Map.of(
-                "ANTHROPIC_BASE_URL", wm.baseUrl(),
+                "ANTHROPIC_BASE_URL", "http://127.0.0.1:" + wm.port(),
                 "ANTHROPIC_MODEL", MODEL,
                 "ANTHROPIC_SESSION_HEADER", SESSION_HEADER,
                 "quarkus.langchain4j.anthropic.api-key", KEY);

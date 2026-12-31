@@ -24,7 +24,7 @@ public class SavedRaceDay {
     static final String JOB_KIND = "nutrition_regen";
 
     /** Raise when the {@link NutritionAi} prompt or the safety clamps change: older plans stop showing. */
-    static final int RULES_VERSION = 1;
+    static final int RULES_VERSION = 2;
 
     static final String HASH = "inputs_hash";
     static final String GENERATED_AT = "generated_at";

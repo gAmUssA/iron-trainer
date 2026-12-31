@@ -119,7 +119,7 @@ public class NutritionResource {
         RaceDayCtx ctx = QuarkusTransaction.requiringNew().call(() -> assemble(aid));
         try {
             NutritionLlm.Result r = llm.generate(
-                    json(ctx.profile()), json(ctx.race()), json(ctx.readiness()), json(ctx.base()));
+                    json(ctx.promptProfile()), json(ctx.distance()), json(ctx.promptItems()));
             LOG.infof("Race-day nutrition regenerated with LLM: athlete=%d items=%d", aid, r.items().size());
             Map<String, Object> plan = Nutrition.applyLlmTimeline(ctx.base(), r.summary(), r.items());
             plan.put(SavedRaceDay.GENERATED_AT, PyJson.utcNowIso());
@@ -142,8 +142,7 @@ public class NutritionResource {
         return saved.inputsHash(ctx.profile(), ctx.race(), ctx.readiness(), ctx.base());
     }
 
-    /** The deterministic base plan + the inputs the LLM prompt needs (profile,
-     * race, readiness). DB reads — call inside a transaction. */
+    /** Local projections remain part of validation and saved-plan freshness. */
     private RaceDayCtx assemble(int aid) {
         Athlete a = Athlete.findById(aid);
         Map<String, Object> race = races.effectiveRace(a);
@@ -162,7 +161,34 @@ public class NutritionResource {
     }
 
     private record RaceDayCtx(Map<String, Object> profile, Map<String, Object> race,
-                              Map<String, Object> readiness, Map<String, Object> base) {}
+                              Map<String, Object> readiness, Map<String, Object> base) {
+        String distance() {
+            return "140.6".equals(race.get("distance")) ? "140.6" : "70.3";
+        }
+
+        Map<String, Object> promptProfile() {
+            return select(profile, List.of("body_weight_kg", "gel_carb_g", "sweat_rate_l_h"));
+        }
+
+        List<Map<String, Object>> promptItems() {
+            // Projected leg durations influence every offset and amount in the local base.
+            var prior = Nutrition.computeRaceDayPlan((Double) profile.get("body_weight_kg"),
+                    (Double) profile.get("gel_carb_g"), (Double) profile.get("sweat_rate_l_h"),
+                    Map.of("distance", distance()), null);
+            List<Map<String, Object>> items = new ArrayList<>();
+            for (Object item : (List<?>) prior.get("items")) {
+                items.add(select((Map<?, ?>) item, List.of("phase", "offset_min", "phase_duration_s",
+                        "carbs_g", "fluid_ml", "sodium_mg")));
+            }
+            return items;
+        }
+
+        private static Map<String, Object> select(Map<?, ?> source, List<String> keys) {
+            Map<String, Object> out = new LinkedHashMap<>();
+            for (String key : keys) out.put(key, source.get(key));
+            return out;
+        }
+    }
 
     private String json(Object o) {
         try {

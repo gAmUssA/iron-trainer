@@ -66,11 +66,12 @@ public class ProfileResource {
         // Validate BEFORE the auth check: FastAPI's pydantic 422 precedes the 401
         // that save_profile → current_athlete_id would raise, so an invalid body is
         // 422 even for an unauthenticated caller.
-        Map<String, Object> changes = validate(parseObjectBody(rawBody));
+        Map<String, Object> body = parseObjectBody(rawBody);
+        Map<String, Object> changes = validate(body);
         int aid = current.require();
 
         Map<String, Object> before = QuarkusTransaction.requiringNew().call(() -> targetSnapshot(aid));
-        QuarkusTransaction.requiringNew().run(() -> saveProfile(aid, changes));
+        QuarkusTransaction.requiringNew().run(() -> saveProfile(aid, changes, Boolean.TRUE.equals(body.get("manual_hours"))));
         // Threshold changes alter TSS for every activity and thus the whole PMC.
         QuarkusTransaction.requiringNew().run(() -> recomputeTss(aid));
         QuarkusTransaction.requiringNew().run(() -> MetricsWrite.rebuildMetrics(aid));
@@ -265,10 +266,14 @@ public class ProfileResource {
     }
 
     /** save_profile: set present keys (a null clears), bump updated_at if changed. */
-    private static void saveProfile(int aid, Map<String, Object> changes) {
+    private static void saveProfile(int aid, Map<String, Object> changes, boolean manualHours) {
         Athlete a = Athlete.findById(aid);
         if (a == null) {
             return;
+        }
+        if (changes.containsKey("weekly_hours_target")
+                && !Objects.equals(a.weeklyHoursTarget, changes.get("weekly_hours_target"))) {
+            a.manualWeeklyHours = manualHours ? (Double) changes.get("weekly_hours_target") : null;
         }
         boolean changed = false;
         for (Map.Entry<String, Object> e : changes.entrySet()) {

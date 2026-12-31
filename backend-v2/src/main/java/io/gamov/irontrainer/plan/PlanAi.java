@@ -9,7 +9,7 @@ import java.util.List;
 
 /** LangChain4j AI service for season adaptation — port of
  * planning/llm.adjust_season. Adapts a structurally-valid skeleton to the
- * athlete's real fitness; the deterministic validator re-clamps the result, so
+ * athlete's goals; the deterministic validator re-clamps the result, so
  * the model can only move things within safe bounds. Structured output →
  * {@link Season}. (The last prompt line differs from FastAPI — structured output
  * vs Anthropic tool-use — but the shape and safety clamps are unchanged.) */
@@ -23,20 +23,18 @@ public interface PlanAi {
 
     @SystemMessage("""
             You are an expert triathlon coach specializing in IRONMAN 70.3. You \
-            adapt a structurally-valid plan skeleton to the athlete's real fitness. \
+            adapt a structurally-valid plan skeleton to the athlete's goals. \
             Keep the same weeks and week_start dates. Adjust focus, target_hours and \
             is_recovery to suit the athlete. Respect a progressive build with recovery \
             weeks and a 2-week taper. Output the adjusted season as structured JSON.""")
     @UserMessage("""
-            Athlete thresholds: {profile}
-            Athlete HR zones: {zones}
-            Recent fitness (CTL/ATL/TSB & weekly volume): {fitness}
+            Race, goals and available manual thresholds: {profile}
 
             Starting plan skeleton to adapt:
             {skeleton}
 
             Return an adjusted season for this specific athlete.""")
-    Season adjust(String profile, String zones, String fitness, String skeleton);
+    Season adjust(String profile, String skeleton);
 
     /** The adapted season. Week fields mirror the template skeleton; the caller
      * maps them back to the snake_case season the validator/expander consume. */
@@ -54,8 +52,8 @@ public interface PlanAi {
             structured swim/bike/run workouts with warmup/main/cooldown steps and \
             explicit power (W), pace (sec/km or sec/100m) or HR targets derived from \
             the athlete's thresholds. Name the HR zone in the description (e.g. 'Z2 \
-            endurance'). Total duration should match the week's target_hours. Adapt to \
-            the athlete's current state in the context. Set sport to exactly one of Swim, \
+            endurance'). Total duration should match the week's target_hours. Use \
+            only supplied thresholds and leave missing targets open. Set sport to exactly one of Swim, \
             Bike, Run, Brick or Strength, and leave rest days out. A Brick is one session: \
             bike straight into run, with bike power or HR steps, an open target transition, then \
             run pace or HR steps. On a loading week that is not recovery, include one Brick \
@@ -66,11 +64,10 @@ public interface PlanAi {
             structured JSON.""")
     @UserMessage("""
             Week skeleton: {week}
-            Athlete thresholds: {profile}
-            Context (fitness / feel): {context}
+            Race, goals and available manual thresholds: {profile}
 
             Return this week's concrete workouts.""")
-    WeekWorkouts generateWeek(String week, String profile, String context);
+    WeekWorkouts generateWeek(String week, String profile);
 
     record WeekWorkouts(List<Workout> workouts) {}
 

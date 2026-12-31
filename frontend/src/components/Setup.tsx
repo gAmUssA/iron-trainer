@@ -314,6 +314,7 @@ export function ProfileEditor({ profile, onSaved }: { profile: Profile; onSaved:
   const [maxhr, setMaxhr] = useState(profile.max_hr?.toString() ?? "");
   const [runPace, setRunPace] = useState(fmtPace(profile.threshold_pace_run));
   const [css, setCss] = useState(fmtPace(profile.css_swim));
+  const [hoursEdited, setHoursEdited] = useState(false);
   const [hours, setHours] = useState(profile.weekly_hours_target?.toString() ?? "");
   const [weight, setWeight] = useState(profile.body_weight_kg?.toString() ?? "");
   const [gelCarb, setGelCarb] = useState(profile.gel_carb_g?.toString() ?? "");
@@ -332,6 +333,7 @@ export function ProfileEditor({ profile, onSaved }: { profile: Profile; onSaved:
       threshold_pace_run: parsePace(runPace),
       css_swim: parsePace(css),
       weekly_hours_target: parseNum(hours),
+      manual_hours: hoursEdited && parseNum(hours) !== profile.weekly_hours_target,
       body_weight_kg: parseNum(weight),
       gel_carb_g: parseNum(gelCarb),
       sweat_rate_l_h: parseNum(sweat),
@@ -375,7 +377,7 @@ export function ProfileEditor({ profile, onSaved }: { profile: Profile; onSaved:
         <Field label="Max HR" value={maxhr} onChange={setMaxhr} placeholder="bpm" />
         <Field label="Run threshold pace /km" value={runPace} onChange={setRunPace} placeholder="m:ss" />
         <Field label="Swim CSS /100m" value={css} onChange={setCss} placeholder="m:ss" />
-        <Field label="Weekly hours" value={hours} onChange={setHours} placeholder="e.g. 9" />
+        <Field label="Weekly hours" value={hours} onChange={(value) => { setHoursEdited(true); setHours(value); }} placeholder="e.g. 9" />
       </div>
       <div className="save-row">
         <button className="btn primary" onClick={save} disabled={saving}>

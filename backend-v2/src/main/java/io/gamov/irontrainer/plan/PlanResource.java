@@ -17,7 +17,6 @@ import io.gamov.irontrainer.tests.FitnessTestResult;
 import io.gamov.irontrainer.util.Params;
 import io.gamov.irontrainer.util.Py;
 import io.gamov.irontrainer.util.PyJson;
-import io.gamov.irontrainer.zones.HrZones;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.BadRequestException;
@@ -45,10 +44,6 @@ import org.jboss.logging.Logger;
 public class PlanResource {
 
     private static final Logger LOG = Logger.getLogger(PlanResource.class);
-
-    /** Athlete fields the season builder + week expander read. */
-    private static final List<String> PROFILE_KEYS = List.of(
-            "ftp", "threshold_hr", "max_hr", "threshold_pace_run", "css_swim", "weekly_hours_target");
 
     @Inject
     CurrentAthlete current;
@@ -187,8 +182,7 @@ public class PlanResource {
         boolean llmUsed = false;
         if (useLlm) {
             try {
-                season = llm.adjustSeason(season, PyJson.dumps(ctx.profile),
-                        PyJson.dumps(ctx.zones), PyJson.dumps(ctx.fitness));
+                season = llm.adjustSeason(season, PyJson.dumps(ctx.prompt.goals()), ctx.prompt.season(today, raceDate));
                 season.put("race_name", ctx.raceName);
                 season.put("race_date", ctx.raceDate);
                 season.put("base_weekly_hours", ctx.weeklyHours);
@@ -241,25 +235,22 @@ public class PlanResource {
         if (weekStart == null) {
             throw new WebApplicationException(422);
         }
-        return replanOneWeek(aid, weekStart, Params.boolOr(useLlmParam, true), null);
+        return replanOneWeek(aid, weekStart, Params.boolOr(useLlmParam, true));
     }
 
-    /** service.replan_week body — shared by the endpoint (feel=null) and reconcile
-     * (feel from the check-in, threaded into the LLM context). */
-    private Map<String, Object> replanOneWeek(int aid, String weekStart, boolean useLlm,
-                                              Map<String, Object> feel) {
-        ReplanCtx ctx = QuarkusTransaction.requiringNew().call(() -> assembleReplan(aid, weekStart, useLlm, feel));
+    private Map<String, Object> replanOneWeek(int aid, String weekStart, boolean useLlm) {
+        ReplanCtx ctx = QuarkusTransaction.requiringNew().call(() -> assembleReplan(aid, weekStart, useLlm));
 
         List<Map<String, Object>> workouts = null;
         boolean llmUsed = false;
         // Race week is always built from rules: the model must not schedule around race day.
         boolean raceWeek = PlanTemplate.isRaceWeek(LocalDate.parse(weekStart), ctx.raceDate);
-        if (useLlm && !raceWeek) {
+        if (useLlm && ctx.prompt != null && !raceWeek) {
             try {
                 // Throws Unavailable on no-key / failure / empty / malformed, so a
                 // returned list is always non-empty → llm_used=true.
                 workouts = llm.generateWeekWorkouts(
-                        PyJson.dumps(ctx.week), PyJson.dumps(ctx.profile), PyJson.dumps(ctx.fitness));
+                        ctx.prompt.week(ctx.start, ctx.raceDate, weekStart), PyJson.dumps(ctx.prompt.goals()));
                 llmUsed = true;
             } catch (PlanLlm.Unavailable e) {
                 LOG.infof("Week adapt: LLM unavailable (%s) — deterministic template.", e.getMessage());
@@ -307,13 +298,10 @@ public class PlanResource {
         if (plan == null) {
             throw new BadRequestException("No active plan. Generate a plan first.");
         }
-        return reconcileInternal(aid, weeksAhead, useLlm, LocalDate.now(), null);
+        return reconcileInternal(aid, weeksAhead, useLlm, LocalDate.now());
     }
 
-    /** service.reconcile body — shared by the endpoint (feel=null, today=now) and
-     * the weekly check-in (feel from inputs, today=now). Assumes an active plan. */
-    private Map<String, Object> reconcileInternal(int aid, int weeksAhead, boolean useLlm,
-                                                  LocalDate today, Map<String, Object> feel) {
+    private Map<String, Object> reconcileInternal(int aid, int weeksAhead, boolean useLlm, LocalDate today) {
         Plan plan = QuarkusTransaction.requiringNew().call(() -> Plan.activeFor(aid));
         final int planId = plan.id;
 
@@ -326,7 +314,7 @@ public class PlanResource {
         List<String> upcoming = upcomingWeekStarts(plan.weeksJson, nextMonday, weeksAhead);
         List<Map<String, Object>> replanned = new ArrayList<>();
         for (String ws : upcoming) {
-            replanned.add(replanOneWeek(aid, ws, useLlm, feel));
+            replanned.add(replanOneWeek(aid, ws, useLlm));
         }
 
         // 3) Compliance summary + form flag — both reads, one transaction.
@@ -429,7 +417,7 @@ public class PlanResource {
         String nextSunday = PlanTemplate.mondayOf(today).plusDays(13).toString();
         double beforeH = weekHours(aid, planId, nextMonday, nextSunday);
 
-        Map<String, Object> rec = reconcileInternal(aid, 1, useLlm, today, feel);
+        Map<String, Object> rec = reconcileInternal(aid, 1, useLlm, today);
         double afterH = weekHours(aid, planId, nextMonday, nextSunday);
         Map<String, Object> reconcileOut = new LinkedHashMap<>();
         for (String k : List.of("matched", "compliance", "weeks_replanned", "form_flag")) {
@@ -625,10 +613,8 @@ public class PlanResource {
         return new ArrayList<>(matching.subList(0, Params.sliceStop(weeksAhead, matching.size())));
     }
 
-    /** Inputs replan_week reads: the active plan's week (by week_start), the
-     * athlete profile (expand + fuel), and the fitness summary (LLM context). */
     @SuppressWarnings("unchecked")
-    private ReplanCtx assembleReplan(int aid, String weekStart, boolean useLlm, Map<String, Object> feel) {
+    private ReplanCtx assembleReplan(int aid, String weekStart, boolean useLlm) {
         Athlete a = Athlete.findById(aid);
         Plan plan = Plan.activeFor(aid);
         if (plan == null) {
@@ -637,10 +623,12 @@ public class PlanResource {
         Object parsed = (plan.weeksJson == null || plan.weeksJson.isBlank())
                 ? List.of() : PyJson.loads(plan.weeksJson);
         Map<String, Object> week = null;
-        for (Object o : (List<Object>) parsed) {
-            if (o instanceof Map<?, ?> m && weekStart.equals(m.get("week_start"))) {
-                week = (Map<String, Object>) m;
-                break;
+        LocalDate start = null;
+        for (Object o : (List<?>) parsed) {
+            if (o instanceof Map<?, ?> m && m.get("week_start") instanceof String date) {
+                if (weekStart.equals(date)) week = (Map<String, Object>) m;
+                LocalDate candidate = Insights.day(date);
+                if (candidate != null && (start == null || candidate.isBefore(start))) start = candidate;
             }
         }
         if (week == null) {
@@ -653,25 +641,13 @@ public class PlanResource {
         profile.put("threshold_pace_run", a == null ? null : a.thresholdPaceRun);
         profile.put("css_swim", a == null ? null : a.cssSwim);
 
-        Map<String, Object> fitness = null;
-        if (useLlm) {
-            MetricDaily last = MetricDaily.find("athleteId = ?1 order by date desc", aid).firstResult();
-            Double tsb = last == null ? null : last.tsb;
-            fitness = new LinkedHashMap<>();
-            fitness.put("ctl", last == null ? null : last.ctl);
-            fitness.put("atl", last == null ? null : last.atl);
-            fitness.put("tsb", tsb);
-            fitness.put("form_flag", formFlag(tsb));
-            if (feel != null && !feel.isEmpty()) {
-                fitness.put("todays_feel", feel);   // service.replan_week: context["todays_feel"]=feel
-            }
-        }
-        return new ReplanCtx(plan.id, Insights.day(plan.raceDate), week, profile, fitness,
+        LocalDate race = Insights.day(plan.raceDate);
+        return new ReplanCtx(plan.id, race, week, profile, start, useLlm && race != null ? PlanPrompt.from(a, race) : null,
                 a == null ? null : a.bodyWeightKg, a == null ? null : a.gelCarbG, a == null ? null : a.sweatRateLH);
     }
 
     private record ReplanCtx(int planId, LocalDate raceDate, Map<String, Object> week, Map<String, Object> profile,
-                             Map<String, Object> fitness, Double bodyWeightKg, Double gelCarbG, Double sweatRateLH) {}
+                             LocalDate start, PlanPrompt prompt, Double bodyWeightKg, Double gelCarbG, Double sweatRateLH) {}
 
     /** _apply_fueling: append the one-line fueling note to each workout's
      * description (mutates in place). Mirrors service._apply_fueling. Static +
@@ -695,8 +671,6 @@ public class PlanResource {
         }
     }
 
-    /** Inputs generate_plan reads: race, athlete profile (build/expand + fuel),
-     * HR zones + fitness summary (LLM prompt context). */
     private GenCtx assembleGen(int aid, boolean useLlm) {
         Athlete a = Athlete.findById(aid);
         Map<String, Object> race = races.effectiveRace(a);
@@ -711,25 +685,10 @@ public class PlanResource {
         double weeklyHours = (a != null && a.weeklyHoursTarget != null && a.weeklyHoursTarget != 0.0)
                 ? a.weeklyHoursTarget : 6.0;                 // weekly_hours_target or 6.0
 
-        // HR zones + fitness summary are LLM-prompt context only — Python computes
-        // them inside `if use_llm`, so skip the work (incl. the metrics read) for
-        // the deterministic path.
-        Map<String, Object> zones = null;
-        Map<String, Object> fitness = null;
-        if (useLlm) {
-            zones = HrZones.hrZones(a == null ? null : a.thresholdHr, a == null ? null : a.maxHr);
-            MetricDaily last = MetricDaily.find("athleteId = ?1 order by date desc", aid).firstResult();
-            Double tsb = last == null ? null : last.tsb;
-            fitness = new LinkedHashMap<>();
-            fitness.put("ctl", last == null ? null : last.ctl);
-            fitness.put("atl", last == null ? null : last.atl);
-            fitness.put("tsb", tsb);
-            fitness.put("form_flag", formFlag(tsb));
-        }
-
         return new GenCtx((String) race.get("name"), (String) race.get("date"), weeklyHours,
                 profile, a == null ? null : a.bodyWeightKg, a == null ? null : a.gelCarbG,
-                a == null ? null : a.sweatRateLH, zones, fitness);
+                a == null ? null : a.sweatRateLH,
+                useLlm ? PlanPrompt.from(a, Insights.day((String) race.get("date"))) : null);
     }
 
     private static String formFlag(Double tsb) {
@@ -747,7 +706,7 @@ public class PlanResource {
 
     private record GenCtx(String raceName, String raceDate, double weeklyHours,
                           Map<String, Object> profile, Double bodyWeightKg, Double gelCarbG,
-                          Double sweatRateLH, Map<String, Object> zones, Map<String, Object> fitness) {}
+                          Double sweatRateLH, PlanPrompt prompt) {}
 
     private List<Map<String, Object>> workouts(int planId, int aid) {
         List<PlannedWorkout> rows = PlannedWorkout.forPlan(aid, planId);

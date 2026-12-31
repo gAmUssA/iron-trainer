@@ -25,7 +25,7 @@ public interface NutritionAi {
     @SystemMessage("""
             You are an expert sports nutritionist for IRONMAN 70.3 and 140.6 racing. \
             You are given deterministic, physiology-based fueling targets (carbs, \
-            fluid, sodium per leg) computed from the athlete's body weight, projected \
+            fluid, sodium per leg) computed from the athlete's body weight, standard \
             splits and the research literature. Treat those numbers as a firm prior: \
             produce a concrete timeline (pre-race meal, pre-race snack, swim, T1, bike, \
             T2, run, recovery) with specific times (offset_min relative to the swim \
@@ -36,13 +36,12 @@ public interface NutritionAi {
     @UserMessage("""
             Athlete profile: {profile}
             Race: {race}
-            Projected splits / readiness: {readiness}
 
             Deterministic fueling prior to follow:
             {prior}
 
             Return a concrete race-day fueling timeline.""")
-    Timeline generate(String profile, String race, String readiness, String prior);
+    Timeline generate(String profile, String race, String prior);
 
     /** The LLM's timeline. `phase` ∈ pre_race/swim/t1/bike/t2/run/post_race;
      * offset_min is relative to the swim start (negative before the gun). */
