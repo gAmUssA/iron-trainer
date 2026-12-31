@@ -111,3 +111,4 @@ convention existed (the greenfield build + the two shipped feature PRs).
 | [0088](0088-source-coverage.md) | Data coverage separates empty days from days nobody checked | Accepted |
 | [0089](0089-heart-rate-drift-from-archive-files.md) | Heart-rate drift comes from the archive files | Accepted |
 | [0090](0090-recorded-healthkit-dates.md) | Use recorded local dates for HealthKit recovery | Accepted |
+| [0091](0091-manual-planning-inputs.md) | Keep Strava data out of model requests | Accepted |

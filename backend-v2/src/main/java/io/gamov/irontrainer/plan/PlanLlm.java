@@ -28,6 +28,8 @@ public class PlanLlm {
     private static final List<String> SPORTS = List.of("Swim", "Bike", "Run", "Brick", "Strength");
 
     public static final class Unavailable extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
         public Unavailable(String message) {
             super(message);
         }
@@ -41,13 +43,13 @@ public class PlanLlm {
      * {@link Unavailable} when no key is set or the call fails; the merged season
      * keeps the template's weeks/summary when the model omits them. */
     public Map<String, Object> adjustSeason(Map<String, Object> templateSeason,
-                                            String profileJson, String zonesJson, String fitnessJson) {
+                                            String profileJson, String skeletonJson) {
         if (!available()) {
             throw new Unavailable("ANTHROPIC_API_KEY not set.");
         }
         PlanAi.Season t;
         try {
-            t = ai.adjust(profileJson, zonesJson, fitnessJson, io.gamov.irontrainer.util.PyJson.dumps(templateSeason));
+            t = ai.adjust(profileJson, skeletonJson);
         } catch (RuntimeException e) {
             throw new Unavailable(Errors.rootCause(e));
         }
@@ -81,13 +83,13 @@ public class PlanLlm {
      * snake_case maps (steps included). Throws {@link Unavailable} when no key /
      * the call fails / the model returns nothing → caller falls back to the
      * template. */
-    public List<Map<String, Object>> generateWeekWorkouts(String weekJson, String profileJson, String contextJson) {
+    public List<Map<String, Object>> generateWeekWorkouts(String weekJson, String profileJson) {
         if (!available()) {
             throw new Unavailable("ANTHROPIC_API_KEY not set.");
         }
         PlanAi.WeekWorkouts w;
         try {
-            w = ai.generateWeek(weekJson, profileJson, contextJson);
+            w = ai.generateWeek(weekJson, profileJson);
         } catch (RuntimeException e) {
             throw new Unavailable(Errors.rootCause(e));
         }

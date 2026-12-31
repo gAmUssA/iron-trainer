@@ -615,7 +615,7 @@ export const api = {
       "/api/device/pairing-code", "POST", {}),
   athlete: () => getJSON<AthleteResponse>("/api/athlete"),
   zones: () => getJSON<HrZones>("/api/athlete/zones"),
-  updateProfile: (p: Partial<Profile>) => send<AthleteResponse>("/api/athlete/profile", "PUT", p),
+  updateProfile: (p: Partial<Profile> & { manual_hours?: boolean }) => send<AthleteResponse>("/api/athlete/profile", "PUT", p),
   sync: (full = false) =>
     viaJob<SyncResult>(() => send(`/api/strava/sync?full=${full}&async=1`, "POST")),
   dedup: (fetch = true) =>
@@ -655,8 +655,8 @@ export const api = {
     getJSON<{ weeks: WeekCompliance[]; recent: RecentCompliance | null }>("/api/plan/compliance"),
   tests: () => getJSON<{ tests: TestProtocol[]; retest_days: number }>("/api/tests"),
   testResults: () => getJSON<{ results: TestResult[] }>("/api/tests/results"),
-  recordTest: (test_slug: string, inputs: Record<string, number | null>, date?: string) =>
-    send<TestResult>("/api/tests/result", "POST", { test_slug, inputs, date }),
+  recordTest: (test_slug: string, inputs: Record<string, number | null>, manual_entry: boolean, date?: string) =>
+    send<TestResult>("/api/tests/result", "POST", { test_slug, inputs, manual_entry, date }),
   applyTest: (id: number) => send<TestResult>(`/api/tests/result/${id}/apply`, "POST"),
   scheduleTest: (slug: string, date: string) =>
     send<{ title: string }>(`/api/tests/${slug}/schedule`, "POST", { date }),

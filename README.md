@@ -74,7 +74,11 @@ image that serves both the API and the web app on `:8080`). Deploy details in
 2. **Thresholds** (FTP, run threshold pace, swim CSS, HR) are **inferred from your
    last ~12 weeks** and shown for you to edit — they drive TSS, zones and targets.
 3. **Generate plan** → Claude adapts a validated 70.3 periodization (base → build →
-   peak → 2-week taper to race day) to your real fitness. Loading weeks include a
+   peak → 2-week taper to race day) using your race date, weekly hours changed in
+   Settings and current thresholds from applied manual Fitness Tests. The model
+   uses a six-hour starting week without a manual goal. Activity history, inferred
+   values, check-in answers and projected race splits stay out of model requests
+   ([ADR 0091](docs/adr/0091-manual-planning-inputs.md)). Loading weeks include a
    bike-to-run brick that builds toward a race-simulation brick at goal pace.
    A deterministic **safety validator** caps the weekly ramp, inserts recovery
    weeks, and enforces the taper, reporting every adjustment.

@@ -33,6 +33,8 @@ public class NutritionLlm {
 
     /** Mirrors planning/llm.LLMUnavailable — the model can't be used; fall back. */
     public static final class Unavailable extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
         public Unavailable(String message) {
             super(message);
         }
@@ -47,15 +49,15 @@ public class NutritionLlm {
     public record Result(String summary, List<Map<String, Object>> items) {}
 
     /** Ask the model for a race-day timeline. Args are JSON strings (profile,
-     * race, readiness, deterministic prior). Throws {@link Unavailable} when no
+     * race, deterministic prior). Throws {@link Unavailable} when no
      * key is set or the call fails. */
-    public Result generate(String profileJson, String raceJson, String readinessJson, String priorJson) {
+    public Result generate(String profileJson, String raceJson, String priorJson) {
         if (!available()) {
             throw new Unavailable("ANTHROPIC_API_KEY not set.");
         }
         NutritionAi.Timeline t;
         try {
-            t = ai.generate(profileJson, raceJson, readinessJson, priorJson);
+            t = ai.generate(profileJson, raceJson, priorJson);
         } catch (RuntimeException e) {
             throw new Unavailable(Errors.rootCause(e));
         }

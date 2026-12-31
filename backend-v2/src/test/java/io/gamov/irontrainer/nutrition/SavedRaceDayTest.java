@@ -178,7 +178,7 @@ class SavedRaceDayTest {
         String digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                 .digest(text.getBytes(StandardCharsets.UTF_8))).substring(0, 16);
 
-        assertEquals("1:44ed806453c66e17", SavedRaceDay.RULES_VERSION + ":" + digest);
+        assertEquals("2:5368bf8dfdcd18c2", SavedRaceDay.RULES_VERSION + ":" + digest);
     }
 
     @Test

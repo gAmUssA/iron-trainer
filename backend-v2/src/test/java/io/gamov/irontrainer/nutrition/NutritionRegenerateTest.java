@@ -25,8 +25,7 @@ class NutritionRegenerateTest {
 
     @Test
     void regenerateFallsBackWhenLlmUnavailable() {
-        Mockito.when(llm.generate(Mockito.anyString(), Mockito.anyString(),
-                        Mockito.anyString(), Mockito.anyString()))
+        Mockito.when(llm.generate(Mockito.anyString(), Mockito.anyString(), Mockito.anyString()))
                 .thenThrow(new NutritionLlm.Unavailable("ANTHROPIC_API_KEY not set."));
         given().when().post("/api/v2/athletes").then().statusCode(200);
         given().when().post("/api/nutrition/race-day/regenerate").then()
@@ -45,8 +44,7 @@ class NutritionRegenerateTest {
         item.put("fluid_ml", 700);
         item.put("sodium_mg", 400);
         item.put("notes", "eat every 20 min");
-        Mockito.when(llm.generate(Mockito.anyString(), Mockito.anyString(),
-                        Mockito.anyString(), Mockito.anyString()))
+        Mockito.when(llm.generate(Mockito.anyString(), Mockito.anyString(), Mockito.anyString()))
                 .thenReturn(new NutritionLlm.Result("Custom race-day fueling.", List.of(item)));
 
         given().when().post("/api/v2/athletes").then().statusCode(200);
@@ -63,8 +61,7 @@ class NutritionRegenerateTest {
      * having the seam surface it as Unavailable (mirrors the guarded path). */
     @Test
     void regenerateNeverReturns500OnBadLlmOutput() {
-        Mockito.when(llm.generate(Mockito.anyString(), Mockito.anyString(),
-                        Mockito.anyString(), Mockito.anyString()))
+        Mockito.when(llm.generate(Mockito.anyString(), Mockito.anyString(), Mockito.anyString()))
                 .thenThrow(new NutritionLlm.Unavailable("Model returned no timeline."));
         given().when().post("/api/v2/athletes").then().statusCode(200);
         given().when().post("/api/nutrition/race-day/regenerate").then()

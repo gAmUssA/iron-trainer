@@ -205,6 +205,7 @@ function ProtocolCard({ proto, onChanged }: { proto: TestProtocol; onChanged: ()
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [schedDate, setSchedDate] = useState("");
+  const [prefilled, setPrefilled] = useState(false);
   const [candidates, setCandidates] = useState<TestPrefill[] | null>(null);
   const color = SPORT_COLOR[proto.sport] ?? "var(--muted)";
 
@@ -232,7 +233,7 @@ function ProtocolCard({ proto, onChanged }: { proto: TestProtocol; onChanged: ()
     try {
       const inputs: Record<string, number | null> = {};
       for (const f of proto.inputs) inputs[f.field] = toCanonical(vals[f.field] ?? "", f.unit, unit);
-      setRecorded(await api.recordTest(proto.slug, inputs));
+      setRecorded(await api.recordTest(proto.slug, inputs, !prefilled));
     } catch (e) {
       setMsg(`Couldn’t compute: ${e}`);
     } finally {
@@ -289,6 +290,7 @@ function ProtocolCard({ proto, onChanged }: { proto: TestProtocol; onChanged: ()
   function applyCandidate(c: TestPrefill) {
     const next: Record<string, string> = {};
     for (const f of proto.inputs) next[f.field] = toDisplay(c.inputs[f.field], f.unit, unit);
+    setPrefilled(true);
     setVals(next);
     setCandidates(null);
   }

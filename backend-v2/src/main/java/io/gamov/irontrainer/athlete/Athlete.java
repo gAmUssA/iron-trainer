@@ -49,6 +49,9 @@ public class Athlete extends PanacheEntityBase {
     @Column(name = "weekly_hours_target")
     public Double weeklyHoursTarget;
 
+    @Column(name = "manual_weekly_hours")
+    public Double manualWeeklyHours;
+
     // Nutrition profile (shared schema columns; read by the nutrition vertical).
     @Column(name = "body_weight_kg")
     public Double bodyWeightKg;

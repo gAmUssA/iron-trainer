@@ -145,7 +145,7 @@ class PlanBrickTest {
 
     @Test
     void weekPromptRequiresBrickProgressionToRacePace() throws Exception {
-        var method = PlanAi.class.getMethod("generateWeek", String.class, String.class, String.class);
+        var method = PlanAi.class.getMethod("generateWeek", String.class, String.class);
         String prompt = String.join("\n", method.getAnnotation(SystemMessage.class).value());
         assertTrue(prompt.contains("bike straight into run"), prompt);
         assertTrue(prompt.contains("race-simulation brick"), prompt);

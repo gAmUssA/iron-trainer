@@ -19,7 +19,7 @@ Status of Iron Trainer against Strava's
 | §7.4 Delete Strava + derived data on deauthorize | ✅ done | `POST /api/strava/disconnect` → `/oauth/deauthorize` + purge activities + `MetricDaily` + tokens. |
 | §2.5 Written confirmation of deletion | ✅ done | Disconnect returns + displays a deletion summary. |
 | §6.2 No caching Strava data > 7 days | ⏳ deferred | We currently retain synced activities indefinitely. Needs a purge + rework of threshold inference / CTL windows to run off short-lived raw data. **Follow-up.** |
-| §5.3 No Strava Data with the operation of an AI app | ⚠️ flagged | Plan generation sends Strava-derived data to Claude (an LLM). Appears to conflict with §5.3. **No change made this pass** (decision: flag + revisit after Strava's review). Mitigation options: decouple AI from Strava data (generate from manual thresholds only), or seek written clarification from Strava. |
+| §5.3 No Strava Data with the operation of an AI app | Engineering change, interpretation open | [ADR 0091](adr/0091-manual-planning-inputs.md) separates model inputs from Strava activities, load, inferred thresholds, availability and projected splits. Confirm the scope of §5.3 with Strava before commercial use. |
 | §3 Rate limits | ✅ | Incremental sync; bounded de-dup; respects limits. |
 
 ## Connected-athlete limit

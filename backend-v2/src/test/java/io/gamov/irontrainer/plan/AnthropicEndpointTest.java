@@ -68,7 +68,7 @@ class AnthropicEndpointTest {
     }
 
     private Map<String, Object> adjust() {
-        return llm.adjustSeason(Map.of("summary", "template", "weeks", List.of()), "{}", "{}", "{}");
+        return llm.adjustSeason(Map.of("summary", "template", "weeks", List.of()), "{}", "{}");
     }
 
     @Test
@@ -89,7 +89,7 @@ class AnthropicEndpointTest {
         assertEquals("from alt host", inJob(() -> adjust().get("summary")));
 
         WireMockAnthropic.stubReply("{\"summary\":\"fuel\",\"items\":[]}");
-        assertEquals("fuel", inJob(() -> nutrition.generate("{}", "{}", "{}", "{}").summary()));
+        assertEquals("fuel", inJob(() -> nutrition.generate("{}", "{}", "{}").summary()));
     }
 
     private Object inJob(Supplier<Object> call) {
@@ -114,19 +114,19 @@ class AnthropicEndpointTest {
     @Test
     void eachJobSendsOnlyItsOwnSeasonPrompt() {
         WireMockAnthropic.stubSeason();
-        assertJobsSendOnlyTheirOwnPrompt(marker -> llm.adjustSeason(Map.of("weeks", List.of()), marker, "{}", "{}"));
+        assertJobsSendOnlyTheirOwnPrompt(marker -> llm.adjustSeason(Map.of("weeks", List.of()), marker, "{}"));
     }
 
     @Test
     void eachJobSendsOnlyItsOwnWeekPrompt() {
         stubWeek("Run");
-        assertJobsSendOnlyTheirOwnPrompt(marker -> llm.generateWeekWorkouts("{}", "{}", marker));
+        assertJobsSendOnlyTheirOwnPrompt(marker -> llm.generateWeekWorkouts("{}", marker));
     }
 
     @Test
     void eachJobSendsOnlyItsOwnNutritionPrompt() {
         WireMockAnthropic.stubReply("{\"summary\":\"fuel\",\"items\":[]}");
-        assertJobsSendOnlyTheirOwnPrompt(marker -> nutrition.generate(marker, "{}", "{}", "{}"));
+        assertJobsSendOnlyTheirOwnPrompt(marker -> nutrition.generate(marker, "{}", "{}"));
     }
 
     @Test
@@ -138,9 +138,9 @@ class AnthropicEndpointTest {
     @Test
     void differentServicesDoNotShareMessages() {
         WireMockAnthropic.stubSeason();
-        inJob(() -> llm.adjustSeason(Map.of("weeks", List.of()), "marker-one", "{}", "{}"));
+        inJob(() -> llm.adjustSeason(Map.of("weeks", List.of()), "marker-one", "{}"));
         WireMockAnthropic.stubReply("{\"summary\":\"fuel\",\"items\":[]}");
-        inJob(() -> nutrition.generate("marker-two", "{}", "{}", "{}"));
+        inJob(() -> nutrition.generate("marker-two", "{}", "{}"));
         WireMockAnthropic.stubReply("analysis");
         inJob(() -> whoop.analyze("marker-three", ""));
 
@@ -153,9 +153,9 @@ class AnthropicEndpointTest {
         assertTrue(Arc.container().requestContext().isActive());
         stubWeek("Run");
 
-        llm.generateWeekWorkouts("marker-one", "{}", "{}");
-        llm.generateWeekWorkouts("marker-two", "{}", "{}");
-        llm.generateWeekWorkouts("marker-three", "{}", "{}");
+        llm.generateWeekWorkouts("marker-one", "{}");
+        llm.generateWeekWorkouts("marker-two", "{}");
+        llm.generateWeekWorkouts("marker-three", "{}");
 
         assertEachRequestHoldsOnly("marker-one", "marker-two", "marker-three");
     }
@@ -246,7 +246,7 @@ class AnthropicEndpointTest {
 
     private List<Map<String, Object>> weekWith(String... sports) {
         stubWeek(sports);
-        return llm.generateWeekWorkouts("{}", "{}", "{}");
+        return llm.generateWeekWorkouts("{}", "{}");
     }
 
     @Test
