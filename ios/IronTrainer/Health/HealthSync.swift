@@ -85,7 +85,7 @@ struct HealthIngestClient {
         for metric in QuantityMetric.allCases {
             let data: [[String: Any]] = records.compactMap { r in
                 guard let v = metric.value(from: r) else { return nil }
-                var point: [String: Any] = ["date": dayString(r.day), "qty": v]
+                var point: [String: Any] = ["date": dayString(r), "qty": v]
                 // Carry provenance on HRV (the recovery driver) so the server can label
                 // readiness by source for the WHOOP overlay (bean aydv).
                 if metric == .hrv, let src = r.source { point["source"] = src }
@@ -99,7 +99,7 @@ struct HealthIngestClient {
         let sleep: [[String: Any]] = records.compactMap { r in
             // Emit a sleep record only when there's an asleep total or a stage.
             guard r.sleepH != nil || r.deepH != nil || r.remH != nil else { return nil }
-            var rec: [String: Any] = ["sleepEnd": dayString(r.day)]
+            var rec: [String: Any] = ["sleepEnd": dayString(r)]
             if let v = r.sleepH { rec["totalSleep"] = v }
             if let v = r.deepH { rec["deep"] = v }
             if let v = r.coreH { rec["core"] = v }
@@ -114,13 +114,10 @@ struct HealthIngestClient {
         return ["data": ["metrics": metrics]]
     }
 
-    private static let dayFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.calendar = Calendar(identifier: .gregorian)
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "yyyy-MM-dd"
-        return f
-    }()
+    /// A zone change between reading HealthKit and posting must not move a date.
+    private static func dayString(_ record: DailyRecovery) -> String {
+        record.day.formatted(Date.ISO8601FormatStyle(timeZone: record.dayZone).year().month().day())
+    }
 
     /// Distinct days a payload carries: what the server's `days` should equal when
     /// everything was stored.
@@ -129,8 +126,6 @@ struct HealthIngestClient {
         let points = metrics.flatMap { $0["data"] as? [[String: Any]] ?? [] }
         return Set(points.compactMap { ($0["date"] ?? $0["sleepEnd"]) as? String }).count
     }
-
-    static func dayString(_ d: Date) -> String { dayFormatter.string(from: d) }
 }
 
 // MARK: - Sync orchestrator
