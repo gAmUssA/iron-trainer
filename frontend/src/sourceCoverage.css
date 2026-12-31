@@ -1,0 +1,33 @@
+.coverage-source { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--hair); }
+.coverage-source h3 { font-size: 14px; font-weight: 700; }
+.coverage-sync { margin-top: 3px; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.coverage-headline { margin-top: 10px; font-size: 15px; font-weight: 600; }
+.coverage-detail { max-width: 75ch; margin-top: 5px; font-size: 12.5px; line-height: 1.5; color: var(--text-2); }
+
+/* A year does not fit on a phone at a readable cell size, so it scrolls. */
+.coverage-scroll { margin-top: 14px; padding-bottom: 4px; overflow-x: auto; }
+.coverage-days { display: inline-block; vertical-align: top; }
+.coverage-grid {
+  display: grid; grid-auto-flow: column; gap: 2px;
+  grid-template-rows: repeat(7, auto); grid-auto-columns: 13px;
+}
+.coverage-ends { display: flex; justify-content: space-between; gap: 16px; margin-top: 6px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+
+/* States differ by fill pattern as well as by shade, so they do not depend on colour. */
+.coverage-cell { display: block; aspect-ratio: 1; border-radius: 2px; }
+.coverage-cell.recorded { background: var(--violet); }
+.coverage-cell.partial { background: linear-gradient(135deg, var(--violet) 50%, transparent 50%); box-shadow: inset 0 0 0 1px var(--violet); }
+.coverage-cell.none { box-shadow: inset 0 0 0 1px var(--muted); }
+.coverage-cell.unchecked { background: repeating-linear-gradient(45deg, var(--muted) 0 1.5px, transparent 1.5px 4px); }
+.coverage-cell.before_start { background: var(--surface-2); }
+.coverage-cell.today { border-radius: 50%; box-shadow: inset 0 0 0 2px var(--text); }
+
+.chart-legend.coverage-legend { justify-content: flex-start; margin-top: 14px; color: var(--text-2); }
+.coverage-legend .coverage-cell { width: 12px; }
+.coverage-more { font-size: 12.5px; }
+.coverage-more summary { padding: 14px 0; color: var(--muted); }
+.coverage-more .table-scroll { max-height: 320px; overflow: auto; }
+.coverage-more table { width: 100%; border-collapse: collapse; }
+.coverage-more th, .coverage-more td { padding: 7px 12px 7px 0; text-align: left; vertical-align: top; font-weight: 400; border-bottom: 1px solid var(--hair); }
+.coverage-more thead th { color: var(--muted); }
+.coverage-more .mono { font-size: 12px; }

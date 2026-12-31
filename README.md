@@ -118,6 +118,7 @@ export, device-pairing live sync).
 | GET      | `/api/metrics/pmc` · `/weekly` · `/trends` · `/readiness`    | dashboards                                  |
 | GET      | `/api/metrics/execution-quality?days=180`                    | pace at a fixed heart rate, plan vs actual, heart-rate drift |
 | GET      | `/api/metrics/intensity-distribution?weeks=12`               | easy / moderate / hard sessions per week    |
+| GET      | `/api/metrics/source-coverage?days=90`                       | days each source has, gaps, last sync       |
 | POST/GET | `/api/plan/generate` · `/api/plan`                           | generate / fetch plan                       |
 | POST     | `/api/plan/replan-week?week_start=YYYY-MM-DD`                | AI re-plan one week                         |
 | POST     | `/api/strava/dedup`                                          | re-run de-duplication (one-click in the UI) |

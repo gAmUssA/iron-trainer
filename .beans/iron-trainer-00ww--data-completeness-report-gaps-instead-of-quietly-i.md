@@ -1,11 +1,11 @@
 ---
 # iron-trainer-00ww
 title: 'Data completeness: report gaps instead of quietly interpolating over them'
-status: todo
+status: completed
 type: feature
 priority: normal
 created_at: 2026-08-24T19:30:00Z
-updated_at: 2026-08-24T19:30:00Z
+updated_at: 2026-12-31T07:09:10Z
 ---
 
 Borrowed from the `triathlon-coach` skill's stated differentiator (see
@@ -36,8 +36,16 @@ point is not prettiness; it is that a missing day should be **visibly** missing
 instead of quietly interpolated over.
 
 ## Todo
-- [ ] Coverage query per source over a date window
-- [ ] Panel (Trends or Settings — wherever it will actually be looked at)
-- [ ] Mark derived-vs-measured values where the distinction changes interpretation
-- [ ] Consider surfacing gaps in the AI plan prompt, so it stops reasoning confidently
+- [x] Coverage query per source over a date window
+- [x] Panel (Trends or Settings — wherever it will actually be looked at)
+- [x] Mark derived-vs-measured values where the distinction changes interpretation
+- [x] Consider surfacing gaps in the AI plan prompt, so it stops reasoning confidently
       over weeks that are mostly absent
+
+## Summary of Changes
+
+- `GET /api/metrics/source-coverage` reports each day per source as recorded, partial, none, unchecked, before the first data, or today, with the last successful sync and measured or derived value counts.
+- A Data Coverage card in Settings shows it as a day grid, with lists of gaps and values.
+- AI: considered and documented only (ADR 0088). Nothing new is sent. Strava coverage stays out of prompts under iron-trainer-k5d0.
+- No migration: the job table and the stored rows hold enough evidence.
+- Limits: charts still connect lines across gaps, and Apple Health pushes do not say which days they cover.
