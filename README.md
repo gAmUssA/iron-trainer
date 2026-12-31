@@ -90,8 +90,8 @@ image that serves both the API and the web app on `:8080`). Deploy details in
    format can't be generated on a server.)
 5. **Track** progress on the dashboards: Performance Management Chart, weekly
    volume, per-sport trends, the weekly **80/20 intensity split**, run pace at
-   a fixed heart rate, how sessions compare with the plan, and a projected
-   70.3 finish time with **cut-off
+   a fixed heart rate, how sessions compare with the plan, heart-rate drift in
+   long sessions, and a projected 70.3 finish time with **cut-off
    checks** (swim 1:10, bike 5:30 cumulative, finish 8:30 — the standard 70.3
    limits; verify against the official athlete guide and override in `.env`
    via `CUTOFF_SWIM_S` / `CUTOFF_BIKE_S` / `CUTOFF_FINISH_S`).
@@ -116,7 +116,7 @@ export, device-pairing live sync).
 | POST     | `/api/strava/sync?full=true`                                 | backfill / incremental sync                 |
 | GET/PUT  | `/api/athlete` · `/api/athlete/profile`                      | view / edit thresholds                      |
 | GET      | `/api/metrics/pmc` · `/weekly` · `/trends` · `/readiness`    | dashboards                                  |
-| GET      | `/api/metrics/execution-quality?days=180`                    | pace at a fixed heart rate, plan vs actual  |
+| GET      | `/api/metrics/execution-quality?days=180`                    | pace at a fixed heart rate, plan vs actual, heart-rate drift |
 | GET      | `/api/metrics/intensity-distribution?weeks=12`               | easy / moderate / hard sessions per week    |
 | POST/GET | `/api/plan/generate` · `/api/plan`                           | generate / fetch plan                       |
 | POST     | `/api/plan/replan-week?week_start=YYYY-MM-DD`                | AI re-plan one week                         |

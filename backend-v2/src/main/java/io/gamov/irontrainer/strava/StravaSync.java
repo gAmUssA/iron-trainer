@@ -1,6 +1,8 @@
 package io.gamov.irontrainer.strava;
 
 import io.gamov.irontrainer.activity.Activity;
+import io.gamov.irontrainer.activity.ActivityHrDrift;
+import io.gamov.irontrainer.activity.SessionHalves;
 import io.gamov.irontrainer.athlete.Analysis;
 import io.gamov.irontrainer.jobs.JobRunner;
 import io.gamov.irontrainer.metrics.Metrics.Thresholds;
@@ -129,6 +131,7 @@ public class StravaSync {
         return QuarkusTransaction.requiringNew().call(() -> {
             DedupService.lockWrites(aid);
             int upserted = upsert(aid, activities);
+            ActivityHrDrift.save(aid, sessionHalves(activities));
             int pruned = pruneOld(aid, cutoff);
             List<Activity> acts = Activity.list("athleteId = ?1 order by startDate", aid);
             Dedup.Result d = Dedup.markDuplicates(acts);   // local (no device fetch)
@@ -148,6 +151,21 @@ public class StravaSync {
                     seeded != null ? " (thresholds inferred)" : "");
             return out;
         });
+    }
+
+    /** The measured halves per activity id. Like the upsert, the last row of an id wins. An
+     * activity whose file was not read has none, so what an earlier import measured stays. */
+    private static Map<Long, SessionHalves> sessionHalves(List<Map<String, Object>> activities) {
+        Map<Long, SessionHalves> out = new LinkedHashMap<>();
+        for (Map<String, Object> a : activities) {
+            Long id = (Long) a.get("id");
+            if (a.get(StravaArchive.SESSION_HALVES) instanceof SessionHalves h && id != 0) {
+                out.put(id, h);
+            } else {
+                out.remove(id);
+            }
+        }
+        return out;
     }
 
     private record Upserted(int upserted, int pruned, List<Long> need) {}

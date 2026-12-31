@@ -1,5 +1,5 @@
 import type {
-  AerobicPace, EasyDays, EasySession, ExecutionQuality, KeySessions, SessionResult, UnavailableReason,
+  AerobicPace, DriftSession, EasyDays, EasySession, ExecutionQuality, HrDrift, KeySessions, SessionResult, UnavailableReason,
 } from "./executionQualityApi";
 
 const UNAVAILABLE: Record<UnavailableReason, string> = {
@@ -9,7 +9,9 @@ const UNAVAILABLE: Record<UnavailableReason, string> = {
   no_comparable_runs: "No steady outdoor run averaged a heart rate in this band.",
   no_plan: "This needs an active training plan to know what each session was for.",
   no_sessions: "No sessions of this kind in this period.",
-  no_in_session_hr: "Not available. Drift compares the start and end of one session, and only session averages are stored.",
+  no_session_files: "Drift compares the first and second half of one session. A Strava sync has only averages, "
+    + "so upload your Strava archive in Settings to see it.",
+  no_comparable_sessions: "No long session in this period had two halves that could be compared.",
 };
 
 export const unavailableText = (reason: UnavailableReason) => UNAVAILABLE[reason];
@@ -65,10 +67,20 @@ export function keyDetail(k: KeySessions): string {
   return parts.join(" ");
 }
 
-export function driftNote(longSessions: number): string {
-  return longSessions
-    ? `${count(longSessions, "long session")} in this period would qualify: runs of 75 minutes or more, rides of 2 hours or more.`
-    : "";
+export function driftHeadline(d: HrDrift): string {
+  return `Drift stayed within 5% in ${d.steady} of ${count(d.steady + d.drifted, "long session")}.`;
+}
+
+export function driftNote(d: HrDrift): string {
+  const kinds = "Long means runs of 75 minutes or more and rides of 2 hours or more.";
+  if (d.reason === "no_session_files") return `${count(d.long_sessions, "long session")} in this period. ${kinds}`;
+  const parts = [kinds];
+  if (d.steady + d.drifted && d.unknown) parts.unshift(`${d.unknown} more could not be compared.`);
+  return parts.join(" ");
+}
+
+export function driftNumbers(s: DriftSession): string {
+  return s.drift_pct == null ? "" : `${s.hr_first} → ${s.hr_second} bpm · ${s.drift_pct}%`;
 }
 
 const RESULT: Record<string, { text: string; tone: "good" | "bad" | "neutral" }> = {
@@ -78,6 +90,8 @@ const RESULT: Record<string, { text: string; tone: "good" | "bad" | "neutral" }>
   too_hard: { text: "Too hard", tone: "bad" },
   short: { text: "Cut short", tone: "bad" },
   skipped: { text: "Skipped", tone: "bad" },
+  steady: { text: "Steady", tone: "good" },
+  drifted: { text: "Drifted", tone: "bad" },
   unknown: { text: "Not judged", tone: "neutral" },
 };
 
@@ -93,6 +107,13 @@ const REASON: Record<string, string> = {
   no_power_data: "no measured power",
   longer_than_planned: "much longer than planned",
   close_to_easy: "average too close to an easy session",
+  no_session_file: "no file imported",
+  planned_hard: "planned as a hard session",
+  hilly: "hilly run",
+  file_mismatch: "file length differs from the session",
+  recording_gaps: "gaps in the recording",
+  long_pauses: "long pauses",
+  uneven_effort: "halves at different effort",
 };
 
 export function resultLabel(s: SessionResult) {
