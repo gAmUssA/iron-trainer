@@ -22,6 +22,7 @@ import { NutritionView } from "./components/NutritionView";
 import { PlanView } from "./components/PlanView";
 import { RaceCard } from "./components/RaceCard";
 import { RecoveryCard } from "./components/RecoveryCard";
+import { SourceCoverageCard } from "./components/SourceCoverageCard";
 import { CheckinCard } from "./components/CheckinCard";
 import { ConnectCard, HealthIngestCard, ProfileEditor, ZonesCard } from "./components/Setup";
 import { AppleLinkCard } from "./components/AppleLinkCard";
@@ -460,6 +461,7 @@ export default function App() {
           <div className="tab-panel">
             {hoursBanner}
             {status && <ConnectCard status={status} athlete={athlete} onSynced={safeLoad} />}
+            <SourceCoverageCard refresh={athlete} />
             <AppleLinkCard />
             {status && <RaceCard status={status} onChanged={reload} />}
             <div className="grid-2">
