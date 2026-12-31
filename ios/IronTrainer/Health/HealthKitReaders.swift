@@ -80,6 +80,7 @@ struct QuantitySample: Equatable {
     let end: Date
     let sourceBundleID: String
     let uuid: UUID
+    var recordedZone: TimeZone?
 }
 
 /// One sleep-stage interval (category sample), stage preserved raw for the
@@ -90,6 +91,7 @@ struct SleepSample: Equatable {
     let end: Date
     let sourceBundleID: String
     let uuid: UUID
+    var recordedZone: TimeZone?
 }
 
 /// The result of a delta read: what changed since the caller's anchor, plus the
@@ -103,6 +105,11 @@ struct MetricDelta<Sample> {
 /// Delta-reads recovery metrics from HealthKit via anchored queries. Pure data —
 /// no UI, no networking — so it's callable from a background observer handler.
 final class HealthKitReader {
+    static func recordedZone(in metadata: [String: Any]?) -> TimeZone? {
+        guard let name = metadata?[HKMetadataKeyTimeZone] as? String else { return nil }
+        return TimeZone(identifier: name)
+    }
+
     private let store: HKHealthStore
     private let anchors: AnchorStore
     private let sleepAnchorID = HKCategoryTypeIdentifier.sleepAnalysis.rawValue
@@ -143,7 +150,8 @@ final class HealthKitReader {
                     start: $0.startDate,
                     end: $0.endDate,
                     sourceBundleID: $0.sourceRevision.source.bundleIdentifier,
-                    uuid: $0.uuid
+                    uuid: $0.uuid,
+                    recordedZone: Self.recordedZone(in: $0.metadata)
                 )
             }
         }
@@ -159,7 +167,8 @@ final class HealthKitReader {
                 start: sample.startDate,
                 end: sample.endDate,
                 sourceBundleID: sample.sourceRevision.source.bundleIdentifier,
-                uuid: sample.uuid
+                uuid: sample.uuid,
+                recordedZone: Self.recordedZone(in: sample.metadata)
             )
         }
         return (quantities, sleep)
@@ -179,7 +188,8 @@ final class HealthKitReader {
                 start: $0.startDate,
                 end: $0.endDate,
                 sourceBundleID: $0.sourceRevision.source.bundleIdentifier,
-                uuid: $0.uuid
+                uuid: $0.uuid,
+                recordedZone: Self.recordedZone(in: $0.metadata)
             )
         }
     }
@@ -198,7 +208,8 @@ final class HealthKitReader {
                 start: sample.startDate,
                 end: sample.endDate,
                 sourceBundleID: sample.sourceRevision.source.bundleIdentifier,
-                uuid: sample.uuid
+                uuid: sample.uuid,
+                recordedZone: Self.recordedZone(in: sample.metadata)
             )
         }
     }

@@ -108,4 +108,5 @@ convention existed (the greenfield build + the two shipped feature PRs).
 | [0085](0085-bricks-as-first-class-sessions.md) | Bricks are first-class plan sessions | Accepted |
 | [0086](0086-session-intensity-distribution.md) | Weekly intensity distribution by session | Accepted |
 | [0087](0087-aerobic-pace-and-execution-quality.md) | Aerobic pace and session execution come from session averages | Accepted |
+| [0090](0090-recorded-healthkit-dates.md) | Use recorded local dates for HealthKit recovery | Accepted |
 | [0091](0091-manual-planning-inputs.md) | Keep Strava data out of model requests | Accepted |

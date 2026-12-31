@@ -167,6 +167,22 @@ final class SyncWindowTests: XCTestCase {
         }
     }
 
+    func testNewYorkHistorySyncedInTokyo() throws {
+        var history = nights(190, through: at(2026, 7, 21, 0))
+        for index in history.sleep.indices { history.sleep[index].recordedZone = newYork.timeZone }
+        for index in history.quantities.indices { history.quantities[index].recordedZone = newYork.timeZone }
+        let tokyo = Self.calendar("Asia/Tokyo")
+        let now = at(2026, 7, 21, 8)
+        let posted = assertCompleteRecords(history, days: 180, now: now, calendar: tokyo)
+        XCTAssertEqual(posted.count, 181)
+        let last = try XCTUnwrap(posted.last)
+        XCTAssertEqual(last.sleepH, 7.5)
+        XCTAssertEqual(last.hrvMs, 60)
+        XCTAssertEqual(last.rhrBpm, 48)
+        XCTAssertEqual(posted.first?.rhrBpm, 52)
+        XCTAssertEqual(posted.first?.sleepH, 7.5)
+    }
+
     func testLongWindow() {
         let history = nights(190, through: at(2026, 7, 21, 0))
         for hour in [2, 5, 12] {

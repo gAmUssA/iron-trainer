@@ -105,6 +105,14 @@ Beyond file import, the app can pull your plan straight from the server:
 Pairing works in both modes: with `AUTH_REQUIRED` off it pairs to the default
 athlete; deployed, it's scoped to the logged-in athlete.
 
+## Apple Health history after travel
+
+Sleep stages starting at or after 15:00 count toward the next wake-up date.
+The app uses the time zone saved with each sample, including daily measurements
+such as body mass. If the source omits the zone or supplies an invalid one, the
+app uses the phone's zone at sync start. Those nights can still split after a
+long flight. See [ADR 0090](../docs/adr/0090-recorded-healthkit-dates.md).
+
 ## Fitness tests
 
 **Today → Schedule a fitness test** lists the FTP, run threshold (LTHR) and swim CSS tests with the date of
