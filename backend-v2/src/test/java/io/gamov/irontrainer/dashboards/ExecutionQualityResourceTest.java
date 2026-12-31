@@ -6,6 +6,8 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 
 import io.gamov.irontrainer.activity.Activity;
+import io.gamov.irontrainer.activity.ActivityHrDrift;
+import io.gamov.irontrainer.activity.SessionHalves;
 import io.gamov.irontrainer.athlete.Athlete;
 import io.gamov.irontrainer.auth.BearerAuthFilter;
 import io.gamov.irontrainer.auth.DeviceToken;
@@ -14,6 +16,7 @@ import io.gamov.irontrainer.plan.PlannedWorkout;
 import io.quarkus.narayana.jta.QuarkusTransaction;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.response.ValidatableResponse;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -67,7 +70,35 @@ class ExecutionQualityResourceTest {
                 .body("key_sessions.skipped", equalTo(1))
                 .body("key_sessions.recent", hasSize(2))
                 .body("hr_drift.available", equalTo(false))
-                .body("hr_drift.reason", equalTo("no_in_session_hr"));
+                .body("hr_drift.reason", equalTo("no_sessions"));
+    }
+
+    @Test
+    void driftUsesTheAthletesOwnMeasurementOfTheRecordingThatIsKept() {
+        QuarkusTransaction.requiringNew().run(() -> {
+            int me = athleteOf(token);
+            int other = athleteOf(emptyToken);
+            long id = 895_000_000L + me * 100L;
+            longRun(id, me, "2024-02-01T07:00:00Z", 0);
+            longRun(id + 1, me, "2024-02-01T07:00:20Z", 1);
+            longRun(id, other, "2024-02-01T07:00:00Z", 0);
+            Activity.flush();
+            SessionHalves drifted = new SessionHalves("Run", 6000, null, 140.0, 154.0, 3.0, 3.0);
+            ActivityHrDrift.save(me, Map.of(id, drifted, id + 1, drifted));
+        });
+        get(token, "?days=0").statusCode(200)
+                .body("hr_drift.available", equalTo(true))
+                .body("hr_drift.long_sessions", equalTo(1))
+                .body("hr_drift.drifted", equalTo(1))
+                .body("hr_drift.recent[0].result", equalTo("drifted"))
+                .body("hr_drift.recent[0].reason", nullValue())
+                .body("hr_drift.recent[0].drift_pct", equalTo(9.1f))
+                .body("hr_drift.recent[0].hr_first", equalTo(140))
+                .body("hr_drift.recent[0].hr_second", equalTo(154));
+        get(emptyToken, "?days=0").statusCode(200)
+                .body("hr_drift.available", equalTo(false))
+                .body("hr_drift.long_sessions", equalTo(1))
+                .body("hr_drift.reason", equalTo("no_session_files"));
     }
 
     @Test
@@ -118,6 +149,17 @@ class ExecutionQualityResourceTest {
         a.avgHr = hr;
         a.isDuplicate = duplicate;
         a.persist();
+    }
+
+    private static void longRun(long id, int athleteId, String startDate, int duplicate) {
+        run(id, athleteId, startDate, 147.0, duplicate);
+        Activity a = Activity.findById(new Activity.PK(athleteId, id));
+        a.movingTime = 6000;
+        a.distance = 18_000.0;
+    }
+
+    private static int athleteOf(String bearer) {
+        return DeviceToken.<DeviceToken>find("tokenHash", BearerAuthFilter.sha256(bearer)).firstResult().athleteId;
     }
 
     private static int plan(int athleteId, String status) {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  aerobicNote, driftNote, easyDetail, easyHeadline, easyNumbers, keyDetail, keyHeadline, resultLabel,
+  aerobicNote, driftHeadline, driftNote, driftNumbers, easyDetail, easyHeadline, easyNumbers, keyDetail, keyHeadline, resultLabel,
   unavailableText,
 } from "./executionQuality.ts";
 
@@ -42,10 +42,28 @@ test("the aerobic note says how many runs it used and when the band is an estima
   assert.match(aerobicNote(pace, "max_hr"), /estimated from your max heart rate/);
 });
 
-test("drift is always described as unavailable, with the sessions it would cover", () => {
-  assert.match(unavailableText("no_in_session_hr"), /^Not available\..*only session averages are stored\.$/);
-  assert.match(driftNote(6), /^6 long sessions in this period would qualify/);
-  assert.equal(driftNote(0), "");
+const DRIFT = { reason: null, long_sessions: 6, steady: 3, drifted: 1, unknown: 2, recent: [] };
+
+test("drift counts only the sessions that could be compared", () => {
+  assert.equal(driftHeadline(DRIFT), "Drift stayed within 5% in 3 of 4 long sessions.");
+  assert.match(driftNote(DRIFT), /^2 more could not be compared\. Long means/);
+  assert.match(driftNote({ ...DRIFT, unknown: 0 }), /^Long means/);
+});
+
+test("drift without session files says how to get it and never gives a number", () => {
+  const none = { ...DRIFT, reason: "no_session_files" as const, steady: 0, drifted: 0, unknown: 6 };
+  assert.match(unavailableText("no_session_files"), /upload your Strava archive/);
+  assert.match(driftNote(none), /^6 long sessions in this period\./);
+  assert.match(driftNote({ ...none, reason: "no_comparable_sessions" }), /^Long means/);
+});
+
+test("a long session shows both halves, or only why they were not compared", () => {
+  const s = { ...SESSION, result: "drifted", drift_pct: 6.2, hr_first: 140, hr_second: 149 };
+  assert.equal(driftNumbers(s), "140 → 149 bpm · 6.2%");
+  assert.deepEqual(resultLabel(s), { text: "Drifted", tone: "bad" });
+  const unknown = { ...s, result: "unknown", reason: "long_pauses", drift_pct: null, hr_first: null, hr_second: null };
+  assert.equal(driftNumbers(unknown), "");
+  assert.equal(resultLabel(unknown).text, "Not judged: long pauses");
 });
 
 test("a session that was not judged says why", () => {

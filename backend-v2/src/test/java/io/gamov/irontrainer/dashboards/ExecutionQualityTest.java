@@ -6,11 +6,13 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.gamov.irontrainer.activity.Activity;
+import io.gamov.irontrainer.activity.SessionHalves;
 import io.gamov.irontrainer.plan.PlanTemplate;
 import io.gamov.irontrainer.plan.PlannedWorkout;
 import io.gamov.irontrainer.util.PyJson;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -24,6 +26,7 @@ class ExecutionQualityTest {
 
     private final List<Activity> activities = new ArrayList<>();
     private final List<PlannedWorkout> planned = new ArrayList<>();
+    private final Map<Long, SessionHalves> halves = new HashMap<>();
     private long nextId = 1;
 
     // ── Pace at a fixed heart rate ────────────────────────────────────────────
@@ -90,7 +93,7 @@ class ExecutionQualityTest {
         assertEquals(1, pace.get("runs_without_hr"));
         assertFalse(pace.containsKey("weeks"));
 
-        Map<String, Object> all = ExecutionQuality.build(activities, planned, null, null, TODAY, 7);
+        Map<String, Object> all = ExecutionQuality.build(activities, planned, null, null, TODAY, 7, halves);
         assertNull(all.get("hr_basis"));
         assertEquals("no_hr_zones", map(all, "aerobic_pace").get("reason"));
         assertEquals("no_hr_zones", map(all, "easy_days").get("reason"));
@@ -99,7 +102,7 @@ class ExecutionQualityTest {
     @Test
     void maxHeartRateIsTheFallbackBasis() {
         run(MONDAY, 3000, 10_000, 124.0);
-        Map<String, Object> all = ExecutionQuality.build(activities, planned, null, 190, TODAY, 7);
+        Map<String, Object> all = ExecutionQuality.build(activities, planned, null, 190, TODAY, 7, halves);
         assertEquals("max_hr", all.get("hr_basis"));
         assertEquals(1, map(all, "aerobic_pace").get("runs_used"));
     }
@@ -152,7 +155,7 @@ class ExecutionQualityTest {
 
     @Test
     void easyDaysWithoutEvidenceAreUnavailable() {
-        Map<String, Object> noPlan = ExecutionQuality.build(activities, null, LTHR, null, TODAY, 30);
+        Map<String, Object> noPlan = ExecutionQuality.build(activities, null, LTHR, null, TODAY, 30, halves);
         assertEquals("no_plan", map(noPlan, "easy_days").get("reason"));
         assertEquals("no_plan", map(noPlan, "key_sessions").get("reason"));
         assertEquals("no_sessions", section("easy_days", 30).get("reason"));
@@ -265,20 +268,96 @@ class ExecutionQualityTest {
     // ── Heart-rate drift ──────────────────────────────────────────────────────
 
     @Test
-    void driftIsUnavailableHoweverMuchSummaryDataThereIs() {
+    void sessionAveragesNeverBecomeDrift() {
         run(MONDAY, 4500, 14_000, 140.0).maxHr = 171.0;
         run(MONDAY, 4499, 14_000, 140.0);
         ride(MONDAY, 7200, 180.0, 135.0);
         ride(MONDAY, 7199, 180.0, 135.0);
         run(MONDAY.minusDays(60), 9000, 25_000, 140.0);
-        assertEquals(Map.of("available", false, "reason", "no_in_session_hr", "long_sessions", 2),
-                section("hr_drift", 30));
+        Map<String, Object> drift = section("hr_drift", 30);
+        assertEquals("no_session_files", drift.get("reason"));
+        assertEquals(2, drift.get("long_sessions"));
+        for (Map<String, Object> s : rows(drift, "recent")) {
+            assertEquals("no_session_file", s.get("reason"));
+            assertNull(s.get("drift_pct"));
+        }
+    }
+
+    @Test
+    void driftOfFivePercentIsSteadyAndMoreIsNot() {
+        run(MONDAY.minusDays(1), 6000, 18_000, 143.0);
+        measured(run(MONDAY, 6000, 18_000, 143.0), 6000, null, 200, 190);
+        measured(run(MONDAY.plusDays(1), 6000, 18_000, 143.0), 6000, null, 200, 189.8);
+        measured(run(MONDAY.plusDays(2), 6000, 18_000, 143.0), 6000, null, 200, 204);
+        Map<String, Object> drift = section("hr_drift", 30);
+        assertEquals(true, drift.get("available"));
+        assertEquals(List.of(4, 2, 1, 1), List.of(drift.get("long_sessions"), drift.get("steady"),
+                drift.get("drifted"), drift.get("unknown")));
+        assertEquals(List.of(-2.0, 5.1, 5.0), rows(drift, "recent").subList(0, 3).stream()
+                .map(s -> s.get("drift_pct")).toList());
+        assertEquals(140L, rows(drift, "recent").getFirst().get("hr_first"));
+    }
+
+    @Test
+    void sessionsThatAreNotComparableSayWhy() {
+        assertEquals("long_pauses", driftReason(run(MONDAY, 6000, 18_000, 143.0), 6000, "long_pauses"));
+        assertEquals("file_mismatch", driftReason(run(MONDAY, 6000, 18_000, 143.0), 6700, null));
+        assertEquals("file_mismatch", driftReason(run(MONDAY, 6000, 18_000, 143.0), 5300, null));
+        assertNull(driftReason(run(MONDAY, 6000, 18_000, 143.0), 6500, null));
+
+        Activity treadmill = run(MONDAY, 6000, 18_000, 143.0);
+        treadmill.indoor = 1;
+        assertEquals("indoor_pace", driftReason(treadmill, 6000, null));
+        Activity hilly = run(MONDAY, 6000, 18_000, 143.0);
+        hilly.elevationGain = 400.0;
+        assertEquals("hilly", driftReason(hilly, 6000, null));
+        Activity estimated = ride(MONDAY, 7200, 180.0, 135.0);
+        estimated.hasPowerMeter = 0;
+        assertEquals("no_power_data", driftReason(estimated, 7200, null));
+        Activity trainer = ride(MONDAY, 7200, 180.0, 135.0);
+        trainer.indoor = 1;
+        assertNull(driftReason(trainer, 7200, null));
+
+        Activity race = run(MONDAY, 6000, 18_000, 143.0);
+        plan(MONDAY, "Run", "threshold", "completed", race, null);
+        assertEquals("planned_hard", driftReason(race, 6000, null));
+
+        Activity nowARide = run(MONDAY, 7200, 18_000, 143.0);
+        measured(nowARide, 7200, null, 200, 200);
+        nowARide.sport = "Bike";
+        activities.clear();
+        activities.add(nowARide);
+        assertEquals("no_session_file", last(section("hr_drift", 30), "recent").get("reason"));
+    }
+
+    @Test
+    void driftWithoutLongOrComparableSessionsIsUnavailable() {
+        assertEquals("no_sessions", section("hr_drift", 30).get("reason"));
+        measured(run(MONDAY, 6000, 18_000, 143.0), 6000, "recording_gaps", 0, 0);
+        run(MONDAY, 6000, 18_000, 143.0);
+        Map<String, Object> drift = section("hr_drift", 30);
+        assertEquals("no_comparable_sessions", drift.get("reason"));
+        assertEquals(false, drift.get("available"));
+        assertEquals(2, drift.get("unknown"));
     }
 
     // ── Fixtures ──────────────────────────────────────────────────────────────
 
+    /** Same heart rate in both halves, so the drift is the loss of output. */
+    private void measured(Activity a, int movingS, String reason, double first, double second) {
+        halves.put(a.id, reason != null ? new SessionHalves(a.sport, movingS, reason, null, null, null, null)
+                : new SessionHalves(a.sport, movingS, null, 140.0, 140.0, first, second));
+    }
+
+    private String driftReason(Activity a, int movingS, String reason) {
+        activities.clear();
+        activities.add(a);
+        measured(a, movingS, reason, 200, 200);
+        return (String) last(section("hr_drift", 30), "recent").get("reason");
+    }
+
     private Map<String, Object> section(String name, int days) {
-        return map(ExecutionQuality.build(activities, planned, LTHR, null, TODAY, days), name);
+        return map(ExecutionQuality.build(activities, planned, LTHR, null, TODAY, days, halves), name);
     }
 
     /** The result of one key session done at the given average: sec/km for a run, watts for a ride. */

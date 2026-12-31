@@ -109,4 +109,5 @@ convention existed (the greenfield build + the two shipped feature PRs).
 | [0086](0086-session-intensity-distribution.md) | Weekly intensity distribution by session | Accepted |
 | [0087](0087-aerobic-pace-and-execution-quality.md) | Aerobic pace and session execution come from session averages | Accepted |
 | [0088](0088-source-coverage.md) | Data coverage separates empty days from days nobody checked | Accepted |
+| [0089](0089-heart-rate-drift-from-archive-files.md) | Heart-rate drift comes from the archive files | Accepted |
 | [0090](0090-recorded-healthkit-dates.md) | Use recorded local dates for HealthKit recovery | Accepted |
